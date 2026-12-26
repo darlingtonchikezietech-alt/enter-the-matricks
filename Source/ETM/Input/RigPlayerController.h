@@ -59,7 +59,7 @@ public:
 	/** B or Y: contextual objective interaction. */
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Input") FOnRigConfirmInteraction OnConfirmInteraction;
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Input") FOnRigControlSchemeChanged OnControlSchemeChanged;
-	/** A pause-panel choice while paused: trigger resumes, A/X recenters, B/Y Forward re-anchors (T-0059). */
+	/** A pause-panel choice while paused: trigger resumes, A/X recenters, B/Y Forward re-anchors, stick click main menu (T-0059, T-0075). */
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Input") FOnRigPauseMenuAction OnPauseMenuAction;
 
 protected:

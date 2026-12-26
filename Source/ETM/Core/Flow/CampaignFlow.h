@@ -38,6 +38,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ETM|Flow") bool SkipEnding();
 	/** From the campaign results or the practice range. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Flow") bool ReturnToTitle();
+	/** Anywhere but the title itself or a fade already under way. Leaving a level part-way records no result (T-0075). */
+	UFUNCTION(BlueprintPure, Category = "ETM|Flow") bool CanReturnToTitle() const { return Stage != EETMFlowStage::Title && Stage != EETMFlowStage::Transition; }
 
 	// --- World owner calls ---
 	/** A world has begun play. Ends the load part of a transition and starts the fade-in. */

@@ -352,6 +352,12 @@ bool FETMRouterPausedTest::RunTest(const FString&)
 	Raw.bRightSecondary = false;
 	Router.StepPaused(Raw, bMenu);
 
+	Raw.bLeftStickClick = true;
+	TestEqual(TEXT("Stick click asks for the main menu"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::MainMenu);
+	TestEqual(TEXT("Held stick counts once"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::None);
+	Raw.bLeftStickClick = false;
+	Router.StepPaused(Raw, bMenu);
+
 	Raw.bMenu = true;
 	Router.StepPaused(Raw, bMenu);
 	TestTrue(TEXT("Menu still reported while paused"), bMenu);

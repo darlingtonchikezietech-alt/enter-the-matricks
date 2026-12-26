@@ -6,6 +6,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Platform/InterruptionSubsystem.h"
+#include "Core/Flow/CampaignFlow.h"
+#include "Core/Flow/CampaignFlowSubsystem.h"
 #include "Core/Flow/ETMMenuPanel.h"
 #include "Input/RigPlayerController.h"
 #include "Combat/DefenseComponent.h"
@@ -243,6 +245,58 @@ bool FETMPausePanelTest::RunTest(const FString&)
 	TestEqual(TEXT("Running after the countdown"), P->GetPlayState(), EETMPlayState::Running);
 	TestNull(TEXT("Panel gone"), P->GetPausePanel());
 	TestFalse(TEXT("Panel actor destroyed"), IsValid(Panel));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMPauseMainMenuTest, "ETM.Platform.Interruptions.PauseToMainMenu", ETMPauseTestFlags)
+bool FETMPauseMainMenuTest::RunTest(const FString&)
+{
+	// T-0075: leave a level from the pause panel, with a question first.
+	FTestWorld W;
+	UETMInterruptionSubsystem* P = W.Pause;
+	UETMCampaignFlow* Flow = UETMCampaignFlowSubsystem::FindFlow(W.World);
+	TestNotNull(TEXT("Campaign flow found"), Flow);
+	if (!P || !Flow) return false;
+	TArray<FString> Loads;
+	Flow->Loader = [Flow, &Loads](const FString& Map) { Loads.Add(Map); Flow->NotifyWorldReady(nullptr); };
+	const auto RunFlow = [Flow] { for (float T = 0.f; T < 2.f; T += Frame72) Flow->Tick(Frame72); };
+
+	// Already at the title: nothing to go back to.
+	P->OpenPauseMenu();
+	TestFalse(TEXT("Not offered at the title"), P->GetPausePanel()->GetBodyString().Contains(TEXT("Main menu")));
+	P->HandlePauseMenuAction(ERigPauseMenuAction::MainMenu);
+	TestEqual(TEXT("Nor does it work there"), P->GetPausePanel()->GetTitleString(), FString(TEXT("PAUSED")));
+	P->ResumeFromMenu();
+	W.Tick(3.2f);
+
+	Flow->StartCampaign();
+	RunFlow();
+	TestEqual(TEXT("In Level 1"), Flow->GetStage(), EETMFlowStage::Level);
+	P->OpenPauseMenu();
+	AETMMenuPanel* Panel = P->GetPausePanel();
+	TestTrue(TEXT("Offered in a level"), Panel->GetBodyString().Contains(TEXT("Main menu")));
+
+	// First click asks; the trigger says no and does not also resume.
+	P->HandlePauseMenuAction(ERigPauseMenuAction::MainMenu);
+	TestEqual(TEXT("Asks first"), Panel->GetTitleString(), FString(TEXT("GO TO MAIN MENU?")));
+	TestEqual(TEXT("Still in the level"), Flow->GetStage(), EETMFlowStage::Level);
+	P->HandlePauseMenuAction(ERigPauseMenuAction::Resume);
+	TestTrue(TEXT("No: back to the pause panel"), Panel->GetTitleString() == TEXT("PAUSED") && P->GetPlayState() == EETMPlayState::Paused);
+
+	// Two clicks leave, and the world stays frozen on the way out.
+	P->HandlePauseMenuAction(ERigPauseMenuAction::MainMenu);
+	P->HandlePauseMenuAction(ERigPauseMenuAction::MainMenu);
+	TestEqual(TEXT("Leaving"), Flow->GetStage(), EETMFlowStage::Transition);
+	TestEqual(TEXT("Panel says so"), Panel->GetTitleString(), FString(TEXT("RETURNING TO MAIN MENU")));
+	P->HandlePauseMenuAction(ERigPauseMenuAction::Resume);
+	P->ToggleMenuPause();
+	W.Tick(1.f);
+	TestTrue(TEXT("Still paused while fading out"), W.World->IsPaused() && P->GetPlayState() == EETMPlayState::Paused);
+	RunFlow();
+	TestEqual(TEXT("At the title"), Flow->GetStage(), EETMFlowStage::Title);
+	TestTrue(TEXT("The title map was loaded"), Loads.Num() == 2 && Loads.Last() == Flow->TitleMap);
+	TestFalse(TEXT("An abandoned level records no result"), Flow->GetLevelResult(0).bCompleted);
+	Flow->Loader = nullptr;
 	return true;
 }
 

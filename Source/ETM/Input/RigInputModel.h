@@ -136,16 +136,19 @@ namespace ETMInput
 			const bool bTrigger = FMath::Max(In.LeftTrigger, In.RightTrigger) >= (bPrevPauseTrigger ? Tuning.TriggerRelease : Tuning.TriggerPress);
 			const bool bPrimary = In.bLeftPrimary || In.bRightPrimary;
 			const bool bSecondary = In.bLeftSecondary || In.bRightSecondary;
+			const bool bStick = In.bLeftStickClick || In.bRightStickClick;
 
 			ERigPauseMenuAction Action = ERigPauseMenuAction::None;
 			if (bTrigger && !bPrevPauseTrigger) Action = ERigPauseMenuAction::Resume;
 			else if (bPrimary && !bPrevPausePrimary) Action = ERigPauseMenuAction::Recenter;
 			else if (bSecondary && !bPrevPauseSecondary) Action = ERigPauseMenuAction::ForwardReAnchor;
+			else if (bStick && !bPrevPauseStick) Action = ERigPauseMenuAction::MainMenu;
 			bMenuPressed = In.bMenu && !bPrevMenu;
 
 			bPrevPauseTrigger = bTrigger;
 			bPrevPausePrimary = bPrimary;
 			bPrevPauseSecondary = bSecondary;
+			bPrevPauseStick = bStick;
 			bPrevBrace = IsBraceDown(In);
 			bPrevConfirm = bSecondary;
 			bPrevSecondary[0] = In.bLeftSecondary;
@@ -157,7 +160,7 @@ namespace ETMInput
 		/** Call when the world pauses: anything already held must be released before it counts on the panel. */
 		void BeginPause()
 		{
-			bPrevPauseTrigger = bPrevPausePrimary = bPrevPauseSecondary = true;
+			bPrevPauseTrigger = bPrevPausePrimary = bPrevPauseSecondary = bPrevPauseStick = true;
 		}
 
 		/** Advances one frame and returns the commands for it. */
@@ -267,5 +270,6 @@ namespace ETMInput
 		bool bPrevPauseTrigger = true;
 		bool bPrevPausePrimary = true;
 		bool bPrevPauseSecondary = true;
+		bool bPrevPauseStick = true;
 	};
 }
