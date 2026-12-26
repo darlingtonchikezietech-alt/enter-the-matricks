@@ -8,12 +8,19 @@
 // timers, the encounter director, cannons and heat, the brace, shot feedback and the HUD. Nothing is
 // destroyed or reset, so resuming continues exactly where play stopped. This subsystem keeps ticking
 // while paused to watch for the interruption ending and to run the countdown.
+//
+// Pause panel (T-0059): while paused, a world-space panel floats in front of the player's head, naming the
+// reason and showing the countdown. The cannons cannot shoot while the world is paused, so its choices come
+// from the controller buttons (ARigPlayerController::OnPauseMenuAction): trigger resumes, A/X recenters,
+// B/Y Forward re-anchors (P-11).
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "Input/RigInputTypes.h"
 #include "InterruptionSubsystem.generated.h"
 
+class AETMMenuPanel;
 class APlayerState;
 class AXRSeatedRigPawn;
 
@@ -88,6 +95,14 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Pause") FOnETMPlayStateChanged OnPlayStateChanged;
 
+	// ---- Pause panel (T-0059) ----
+	/** A pause-panel choice: Resume clears the menu pause; Recenter and Forward re-anchor run while paused. */
+	UFUNCTION(BlueprintCallable, Category = "ETM|Pause") void HandlePauseMenuAction(ERigPauseMenuAction Action);
+	/** The panel shown while paused, or null while running. */
+	UFUNCTION(BlueprintPure, Category = "ETM|Pause") AETMMenuPanel* GetPausePanel() const { return PausePanel; }
+	/** How far in front of the head the panel floats, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ETM|Pause") float PausePanelDistance = 120.f;
+
 private:
 	void SetPlayState(EETMPlayState NewState);
 	void ApplyWorldPause(bool bPause);
@@ -96,9 +111,17 @@ private:
 	void UnbindPlatformEvents();
 	void BindMenuButton();
 	UFUNCTION() void HandleMenuButton();
+	void UpdatePausePanel();
+	void PlacePausePanel();
 
 	UPROPERTY(Transient) TObjectPtr<APlayerState> Pauser;
 	UPROPERTY(Transient) TWeakObjectPtr<class ARigPlayerController> BoundController;
+	UPROPERTY(Transient) TObjectPtr<AETMMenuPanel> PausePanel;
+	/** Result of the last recenter or re-anchor, shown on the panel until play resumes. */
+	FString PanelStatus;
+	int32 ShownCountdownSeconds = -1;
+	/** Re-place the panel next frame, once the camera has picked up a recenter. */
+	bool bReplacePanel = false;
 
 	TArray<FDelegateHandle> PlatformHandles;
 	EETMPauseReason Reasons = EETMPauseReason::None;

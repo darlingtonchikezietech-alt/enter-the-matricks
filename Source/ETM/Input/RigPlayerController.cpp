@@ -103,6 +103,30 @@ void ARigPlayerController::PlayerTick(float DeltaTime)
 
 void ARigPlayerController::ProcessRawInput(const ETMInput::FRawInput& Raw, float DeltaTime)
 {
+	const UWorld* World = GetWorld();
+	if (World && World->IsPaused())
+	{
+		if (!bWasPaused)
+		{
+			bWasPaused = true;
+			Router.BeginPause();
+			// Let go of everything the rig was doing, so nothing is still held when play resumes.
+			if (AXRSeatedRigPawn* Rig = Cast<AXRSeatedRigPawn>(GetPawn()))
+			{
+				Rig->SetTrigger(true, false);
+				Rig->SetTrigger(false, false);
+				Rig->SetVent(true, false);
+				Rig->SetVent(false, false);
+			}
+		}
+		bool bMenuPressed = false;
+		const ERigPauseMenuAction Action = Router.StepPaused(Raw, bMenuPressed);
+		if (bMenuPressed) OnPauseRequested.Broadcast();
+		else if (Action != ERigPauseMenuAction::None) OnPauseMenuAction.Broadcast(Action);
+		return;
+	}
+	bWasPaused = false;
+
 	const ETMInput::FCommands Commands = Router.Step(Raw, DeltaTime);
 
 	if (AXRSeatedRigPawn* Rig = Cast<AXRSeatedRigPawn>(GetPawn()))

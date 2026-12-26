@@ -1,4 +1,7 @@
 #include "Platform/InterruptionSubsystem.h"
+#include "Core/Flow/ETMMenuPanel.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "Input/RigPlayerController.h"
 #include "Player/XRSeatedRigPawn.h"
 #include "ETM.h"
@@ -20,6 +23,7 @@ void UETMInterruptionSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 void UETMInterruptionSubsystem::Deinitialize()
 {
 	UnbindPlatformEvents();
+	PausePanel = nullptr; // the world is going away with it
 	Super::Deinitialize();
 }
 
@@ -67,6 +71,10 @@ void UETMInterruptionSubsystem::AddReason(EETMPauseReason Reason)
 		UE_LOG(LogETM, Display, TEXT("Paused: reason %d"), static_cast<int32>(Reason));
 		SetPlayState(EETMPlayState::Paused);
 	}
+	else
+	{
+		UpdatePausePanel(); // already paused: the panel names the new reason
+	}
 }
 
 void UETMInterruptionSubsystem::RemoveReason(EETMPauseReason Reason)
@@ -78,6 +86,10 @@ void UETMInterruptionSubsystem::RemoveReason(EETMPauseReason Reason)
 		// Never straight back into combat: an explicit countdown first (bible section 11).
 		CountdownRemaining = CountdownSeconds;
 		SetPlayState(EETMPlayState::Countdown);
+	}
+	else
+	{
+		UpdatePausePanel(); // still paused for another reason: show that one
 	}
 }
 
@@ -91,7 +103,117 @@ void UETMInterruptionSubsystem::SetPlayState(EETMPlayState NewState)
 	if (NewState == PlayState) return;
 	PlayState = NewState;
 	ApplyWorldPause(NewState != EETMPlayState::Running);
+	UpdatePausePanel();
 	OnPlayStateChanged.Broadcast(NewState);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pause panel (T-0059)
+// ---------------------------------------------------------------------------------------------
+
+void UETMInterruptionSubsystem::UpdatePausePanel()
+{
+	UWorld* World = GetWorld();
+	if (PlayState == EETMPlayState::Running || !World)
+	{
+		if (IsValid(PausePanel)) PausePanel->Destroy();
+		PausePanel = nullptr;
+		PanelStatus.Reset();
+		ShownCountdownSeconds = -1;
+		return;
+	}
+
+	const bool bNewPanel = !IsValid(PausePanel);
+	if (bNewPanel)
+	{
+		FActorSpawnParameters Params;
+		Params.ObjectFlags |= RF_Transient;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		PausePanel = World->SpawnActor<AETMMenuPanel>(Params);
+		if (!PausePanel) return;
+	}
+
+	const FString Choices = TEXT("A / X    Recenter\nB / Y    Forward re-anchor");
+	FString Title;
+	FString Body;
+	if (PlayState == EETMPlayState::Countdown)
+	{
+		ShownCountdownSeconds = FMath::Max(1, FMath::CeilToInt(CountdownRemaining));
+		Title = FString::Printf(TEXT("RESUMING IN %d"), ShownCountdownSeconds);
+		Body = TEXT("Menu    Pause again");
+	}
+	else
+	{
+		ShownCountdownSeconds = -1;
+		if (HasReason(EETMPauseReason::TrackingLost))
+		{
+			Title = TEXT("CONTROLLER LOST");
+			Body = TEXT("Bring both controllers back into view\n") + Choices;
+		}
+		else if (HasReason(EETMPauseReason::HeadsetRemoved))
+		{
+			Title = TEXT("HEADSET OFF");
+			Body = TEXT("Put the headset back on to continue");
+		}
+		else if (HasReason(EETMPauseReason::SystemFocus) || HasReason(EETMPauseReason::Background))
+		{
+			Title = TEXT("PAUSED BY SYSTEM");
+			Body = TEXT("Close the system menu to continue\n") + Choices;
+		}
+		else
+		{
+			Title = TEXT("PAUSED");
+			Body = TEXT("Trigger    Resume\n") + Choices;
+		}
+	}
+	if (!PanelStatus.IsEmpty()) Body += TEXT("\n\n") + PanelStatus;
+	PausePanel->Setup(FText::FromString(Title), Body, {});
+
+	if (bNewPanel) PlacePausePanel();
+}
+
+void UETMInterruptionSubsystem::PlacePausePanel()
+{
+	UWorld* World = GetWorld();
+	if (!IsValid(PausePanel) || !World) return;
+
+	// Where the player is looking: the rig's headset camera, else the first player's view point.
+	FVector Eye = FVector::ZeroVector;
+	FRotator View = FRotator::ZeroRotator;
+	if (const AXRSeatedRigPawn* Rig = FindRig(); Rig && Rig->Camera)
+	{
+		Eye = Rig->Camera->GetComponentLocation();
+		View = Rig->Camera->GetComponentRotation();
+	}
+	else if (APlayerController* PC = World->GetFirstPlayerController())
+	{
+		PC->GetPlayerViewPoint(Eye, View);
+	}
+
+	// Level with the head, straight ahead, facing back at the player (the panel's +X faces the viewer).
+	const FRotator Ahead(0.f, View.Yaw, 0.f);
+	PausePanel->SetActorLocationAndRotation(Eye + Ahead.Vector() * PausePanelDistance + FVector(0.f, 0.f, -25.f), Ahead + FRotator(0.f, 180.f, 0.f));
+}
+
+void UETMInterruptionSubsystem::HandlePauseMenuAction(ERigPauseMenuAction Action)
+{
+	switch (Action)
+	{
+	case ERigPauseMenuAction::Resume:
+		if (HasReason(EETMPauseReason::Menu)) ResumeFromMenu();
+		return;
+	case ERigPauseMenuAction::Recenter:
+		PanelStatus = RequestRecenter() ? TEXT("Recentred") : TEXT("Recenter needs the headset on");
+		break;
+	case ERigPauseMenuAction::ForwardReAnchor:
+		PanelStatus = RequestForwardReAnchor() ? TEXT("Forward re-aligned") : TEXT("Re-anchor needs the headset on");
+		break;
+	default:
+		return;
+	}
+	UE_LOG(LogETM, Display, TEXT("Pause panel: %s"), *PanelStatus);
+	bReplacePanel = true; // the camera picks up the new origin on the next frame
+	UpdatePausePanel();
 }
 
 void UETMInterruptionSubsystem::ApplyWorldPause(bool bPause)
@@ -139,6 +261,7 @@ void UETMInterruptionSubsystem::BindMenuButton()
 	if (First)
 	{
 		First->OnPauseRequested.AddUniqueDynamic(this, &UETMInterruptionSubsystem::HandleMenuButton);
+		First->OnPauseMenuAction.AddUniqueDynamic(this, &UETMInterruptionSubsystem::HandlePauseMenuAction);
 		BoundController = *First;
 	}
 }
@@ -205,6 +328,15 @@ void UETMInterruptionSubsystem::Tick(float DeltaTime)
 			CountdownRemaining = 0.f;
 			SetPlayState(EETMPlayState::Running);
 		}
+		else if (FMath::Max(1, FMath::CeilToInt(CountdownRemaining)) != ShownCountdownSeconds)
+		{
+			UpdatePausePanel();
+		}
+	}
+	if (bReplacePanel)
+	{
+		bReplacePanel = false;
+		PlacePausePanel();
 	}
 }
 

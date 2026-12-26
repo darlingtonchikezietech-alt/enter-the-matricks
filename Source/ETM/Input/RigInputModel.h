@@ -109,6 +109,43 @@ namespace ETMInput
 		const FRigVentStats& GetStats(ERigControlScheme ForScheme) const { return Stats[static_cast<int32>(ForScheme)]; }
 		void ResetStats() { Stats[0] = Stats[1] = FRigVentStats(); }
 
+		/**
+		 * One frame while the world is paused (T-0059). Nothing reaches the rig: vents close, triggers drop and
+		 * no statistics run. Button history keeps up, so a button held through the pause does not fire on resume.
+		 * Returns the pause-panel choice for this frame; bMenuPressed reports the menu button separately.
+		 */
+		ERigPauseMenuAction StepPaused(const FRawInput& In, bool& bMenuPressed)
+		{
+			CloseVent(0);
+			CloseVent(1);
+			Gates[0] = Gates[1] = FGripGate();
+			Triggers[0] = Triggers[1] = FTriggerLatch();
+
+			const bool bTrigger = FMath::Max(In.LeftTrigger, In.RightTrigger) >= (bPrevPauseTrigger ? Tuning.TriggerRelease : Tuning.TriggerPress);
+			const bool bPrimary = In.bLeftPrimary || In.bRightPrimary;
+			const bool bSecondary = In.bLeftSecondary || In.bRightSecondary;
+
+			ERigPauseMenuAction Action = ERigPauseMenuAction::None;
+			if (bTrigger && !bPrevPauseTrigger) Action = ERigPauseMenuAction::Resume;
+			else if (bPrimary && !bPrevPausePrimary) Action = ERigPauseMenuAction::Recenter;
+			else if (bSecondary && !bPrevPauseSecondary) Action = ERigPauseMenuAction::ForwardReAnchor;
+			bMenuPressed = In.bMenu && !bPrevMenu;
+
+			bPrevPauseTrigger = bTrigger;
+			bPrevPausePrimary = bPrimary;
+			bPrevPauseSecondary = bSecondary;
+			bPrevBrace = IsBraceDown(In);
+			bPrevConfirm = bSecondary;
+			bPrevMenu = In.bMenu;
+			return Action;
+		}
+
+		/** Call when the world pauses: anything already held must be released before it counts on the panel. */
+		void BeginPause()
+		{
+			bPrevPauseTrigger = bPrevPausePrimary = bPrevPauseSecondary = true;
+		}
+
 		/** Advances one frame and returns the commands for it. */
 		FCommands Step(const FRawInput& In, float Dt)
 		{
@@ -124,14 +161,13 @@ namespace ETMInput
 			{
 				Out.bVentLeft = Gates[0].Step(In.LeftGrip, Dt, Tuning);
 				Out.bVentRight = Gates[1].Step(In.RightGrip, Dt, Tuning);
-				bBrace = In.bLeftPrimary || In.bRightPrimary;
 			}
 			else
 			{
 				Out.bVentLeft = In.bLeftPrimary;
 				Out.bVentRight = In.bRightPrimary;
-				bBrace = In.bLeftStickClick || In.bRightStickClick;
 			}
+			bBrace = IsBraceDown(In);
 
 			TrackVent(0, Out.bVentLeft, Out.bFireLeft, Dt, S);
 			TrackVent(1, Out.bVentRight, Out.bFireRight, Dt, S);
@@ -149,6 +185,11 @@ namespace ETMInput
 		}
 
 	private:
+		bool IsBraceDown(const FRawInput& In) const
+		{
+			return Scheme == ERigControlScheme::GripVent ? (In.bLeftPrimary || In.bRightPrimary) : (In.bLeftStickClick || In.bRightStickClick);
+		}
+
 		void TrackVent(int32 Hand, bool bVenting, bool bFiring, float Dt, FRigVentStats& S)
 		{
 			if (bVenting && !bVentOpen[Hand])
@@ -195,5 +236,8 @@ namespace ETMInput
 		bool bPrevBrace = false;
 		bool bPrevConfirm = false;
 		bool bPrevMenu = false;
+		bool bPrevPauseTrigger = true;
+		bool bPrevPausePrimary = true;
+		bool bPrevPauseSecondary = true;
 	};
 }

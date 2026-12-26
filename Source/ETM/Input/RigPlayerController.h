@@ -20,6 +20,7 @@ class UInputMappingContext;
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnRigPauseRequested);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnRigConfirmInteraction);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRigControlSchemeChanged, ERigControlScheme, NewScheme);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnRigPauseMenuAction, ERigPauseMenuAction, Action);
 
 UCLASS()
 class ETM_API ARigPlayerController : public APlayerController
@@ -44,7 +45,10 @@ public:
 
 	/** The mapping context, built on first use. Exposed for tests and for debugging tools. */
 	const UInputMappingContext* GetOrBuildMappingContext();
-	/** Feeds one frame of raw controller state through the router and applies the result to the pawn. */
+	/**
+	 * Feeds one frame of raw controller state through the router and applies the result to the pawn.
+	 * While the world is paused nothing reaches the pawn: the buttons drive the pause panel instead (T-0059).
+	 */
 	void ProcessRawInput(const ETMInput::FRawInput& Raw, float DeltaTime);
 
 	/** Menu button. The pause flow (T-0030) listens to this. */
@@ -52,6 +56,8 @@ public:
 	/** B or Y: contextual objective interaction. */
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Input") FOnRigConfirmInteraction OnConfirmInteraction;
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Input") FOnRigControlSchemeChanged OnControlSchemeChanged;
+	/** A pause-panel choice while paused: trigger resumes, A/X recenters, B/Y Forward re-anchors (T-0059). */
+	UPROPERTY(BlueprintAssignable, Category = "ETM|Input") FOnRigPauseMenuAction OnPauseMenuAction;
 
 protected:
 	virtual void BeginPlay() override;
@@ -76,4 +82,5 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> MenuAction;
 
 	ETMInput::FRouter Router;
+	bool bWasPaused = false;
 };
