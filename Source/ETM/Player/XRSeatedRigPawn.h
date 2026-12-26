@@ -15,6 +15,7 @@ class UCameraComponent;
 class UMotionControllerComponent;
 class UCannonComponent;
 class UCannonFeedbackComponent;
+class UMissileLockComponent;
 class UHUDPresenterComponent;
 class UDefenseComponent;
 class UIntegrityComponent;
@@ -79,6 +80,9 @@ public:
 	/** Shot presentation for each cannon: recoil, flash, tracer, impact, haptics, report. Cosmetic only. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UCannonFeedbackComponent> LeftFeedback;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UCannonFeedbackComponent> RightFeedback;
+	/** Missile lock-on for each cannon's pod: the enemy that cannon has been aimed at for half a second (P-35). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UMissileLockComponent> LeftMissileLock;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UMissileLockComponent> RightMissileLock;
 	/** The diegetic HUD on the frame, housings and in the world (bible section 11). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UHUDPresenterComponent> HUD;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UDefenseComponent> Defense;
