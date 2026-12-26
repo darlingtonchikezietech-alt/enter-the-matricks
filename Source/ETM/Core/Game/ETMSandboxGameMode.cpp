@@ -1,4 +1,5 @@
 #include "Core/Game/ETMSandboxGameMode.h"
+#include "Bosses/Gatebreaker/Gatebreaker.h"
 #include "Core/Flow/CampaignFlow.h"
 #include "Core/Flow/CampaignFlowSubsystem.h"
 #include "Core/Flow/ETMMenuPanel.h"
@@ -30,6 +31,7 @@
 namespace
 {
 	const float LaneYaw[] = { -35.f, 0.f, 35.f };
+	const int32 CentreEntrance = 1;
 
 	FEncounterSpawnGroup Group(TSubclassOf<AEnemyBase> Class, int32 Count, int32 Entrance, float Interval, float Delay)
 	{
@@ -338,10 +340,33 @@ void AETMSandboxGameMode::StartEncounter(const TArray<FEncounterPhase>& Phases)
 	{
 		Mission->OnMissionFailed.AddUniqueDynamic(this, &AETMSandboxGameMode::HandleMissionFailed);
 	}
+	PlaceBoss(); // before the start, so it hears its phase begin
 	if (!Director->StartEncounter(EncounterSeed))
 	{
 		UE_LOG(LogETM, Error, TEXT("Sandbox encounter did not start."));
 	}
+}
+
+void AETMSandboxGameMode::PlaceBoss()
+{
+	const FName BossPhase = GetDefault<AGatebreaker>()->BossPhaseName;
+	if (!Director->Phases.ContainsByPredicate([BossPhase](const FEncounterPhase& P) { return P.Name == BossPhase; })) return;
+	TActorIterator<AGatebreaker> Existing(GetWorld());
+	if (Existing)
+	{
+		Boss = *Existing;
+	}
+	else if (Director->Entrances.IsValidIndex(CentreEntrance) && Director->Entrances[CentreEntrance])
+	{
+		// Facing the rig, in front of the blast door. It stays hidden and harmless until its phase.
+		const AActor* Entrance = Director->Entrances[CentreEntrance];
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Boss = GetWorld()->SpawnActor<AGatebreaker>(Entrance->GetActorLocation(), Entrance->GetActorRotation(), Params);
+	}
+	if (!Boss) return;
+	Boss->Target = FindRigPawn();
+	Boss->SetDirector(Director);
 }
 
 TArray<FEncounterPhase> AETMSandboxGameMode::MakeLevelPhases(int32 LevelIndex)
@@ -353,12 +378,27 @@ TArray<FEncounterPhase> AETMSandboxGameMode::MakeLevelPhases(int32 LevelIndex)
 	// real arenas keep the bible's layout (flyers on the right) unless the owner changes it.
 	if (LevelIndex == 0)
 	{
+		// The Gatebreaker ends the level (bible section 9; owner headset request, T-0074). Its death ends the
+		// phase, so the slot is short: the P-13 60% rule must not hold the results back. Six small adds come from
+		// the duct, at most three at a time and clear of the boss; one attack at a time besides the boss's own.
+		// A failure here retries the boss, not the whole level.
+		FEncounterPhase Boss = Phase(*GetDefault<AGatebreaker>()->BossPhaseName.ToString(), 10.f, 3, {
+			Group(AShardling::StaticClass(), 2, 0, 2.5f, 12.f),
+			Group(AShardling::StaticClass(), 2, 0, 2.5f, 32.f),
+			Group(AShardling::StaticClass(), 2, 0, 2.5f, 52.f) }, false);
+		Boss.bBossPhase = true;
+		Boss.bCompleteWhenCleared = false;
+		Boss.MaxConcurrentAttacks = 1;
+		Boss.bCheckpointOnStart = true;
+		Boss.CheckpointName = TEXT("Boss");
+		Boss.bBossCheckpoint = true;
 		return {
 			Phase(TEXT("Breach: duct"), 25.f, 5, { Group(AShardling::StaticClass(), 9, 0, 1.5f, 1.f) }, true),
 			Phase(TEXT("Breach: conveyor"), 30.f, 7, {
 				Group(ANeedleDrone::StaticClass(), 5, 2, 2.f, 1.f),
 				Group(ANeedleDrone::StaticClass(), 3, 0, 2.5f, 3.f),
 				Group(AShardling::StaticClass(), 6, 1, 1.8f, 2.f) }, false),
+			Boss,
 		};
 	}
 	return {
@@ -475,6 +515,11 @@ void AETMSandboxGameMode::HandleStageChanged(EETMFlowStage NewStage, int32 Level
 
 void AETMSandboxGameMode::HandleEncounterComplete()
 {
+	// Adds left standing when the boss falls go with it, so nothing attacks behind the results panel.
+	if (Director)
+	{
+		for (AEnemyBase* Enemy : Director->GetLiveEnemies()) Enemy->Kill();
+	}
 	if (Flow) Flow->NotifyLevelComplete(GetWorld());
 }
 

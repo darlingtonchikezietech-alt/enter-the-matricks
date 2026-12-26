@@ -5,6 +5,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Bosses/Gatebreaker/Gatebreaker.h"
+#include "Combat/IntegrityComponent.h"
 #include "Core/Flow/CampaignFlow.h"
 #include "Core/Game/ETMSandboxGameMode.h"
 #include "Enemies/Archetypes/Shardling.h"
@@ -285,6 +287,68 @@ bool FETMArenaModeTest::RunTest(const FString&)
 	Director->OnEncounterComplete.Broadcast();
 	TestEqual(TEXT("Completing the arena reports to the flow"), Flow->GetStage(), EETMFlowStage::LevelResults);
 	TestNotNull(TEXT("Results panel in the arena"), Mode->GetPanel());
+	Wrapper.DestroyTestWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMLevel1BossTest, "ETM.Level1.GatebreakerEndsTheLevel", ETMLevelTestFlags)
+bool FETMLevel1BossTest::RunTest(const FString&)
+{
+	// T-0074: clear Level 1's waves, meet the Gatebreaker at the centre entrance, fail once, beat it, see the results.
+	FTestWorldWrapper Wrapper;
+	Wrapper.CreateTestWorld(EWorldType::Game);
+	Wrapper.BeginPlayInTestWorld();
+	UWorld* World = Wrapper.GetTestWorld();
+	AETMSandboxGameMode* Mode = World->GetAuthGameMode<AETMSandboxGameMode>();
+	if (!Mode) { AddError(TEXT("No sandbox game mode")); return false; }
+	World->SpawnActor<APlayerStart>(FVector(0.f, 0.f, 100.f), FRotator::ZeroRotator);
+	World->SpawnActor<AMissionObjective>(FVector(350.f, 0.f, 0.f), FRotator::ZeroRotator);
+	AEncounterDirector* Director = World->SpawnActor<AEncounterDirector>();
+	for (const float Yaw : { -35.f, 0.f, 35.f })
+	{
+		Director->Entrances.Add(World->SpawnActor<ATargetPoint>(FRotator(0.f, Yaw, 0.f).RotateVector(FVector(2300.f, 0.f, 0.f)), FRotator(0.f, Yaw + 180.f, 0.f)));
+	}
+	AXRSeatedRigPawn* Rig = World->SpawnActor<AXRSeatedRigPawn>(FVector(0.f, 0.f, 100.f), FRotator::ZeroRotator);
+	UMissionStateSubsystem* Mission = World->GetSubsystem<UMissionStateSubsystem>();
+	Mission->RegisterRig(Rig->RigIntegrity, Rig->Defense);
+	UETMCampaignFlow* Flow = NewObject<UETMCampaignFlow>();
+	Flow->Loader = [Flow](const FString&) { Flow->NotifyWorldReady(nullptr); };
+	Flow->StartCampaign();
+	for (float T = 0.f; T < 2.f; T += Frame72) Flow->Tick(Frame72);
+	Mode->SetFlow(Flow);
+	Mode->SetupArena();
+
+	AGatebreaker* Boss = Mode->GetBoss();
+	TestNotNull(TEXT("Level 1 has a boss"), Boss);
+	if (!Boss) return false;
+	TestFalse(TEXT("The boss waits, out of play, during the waves"), Boss->IsActive());
+
+	// Clear the waves as they come.
+	const int32 BossPhase = Director->Phases.Num() - 1;
+	for (float T = 0.f; T < 120.f && Director->GetPhaseIndex() < BossPhase; T += Frame72)
+	{
+		Wrapper.TickTestWorld(Frame72);
+		for (AEnemyBase* Enemy : Director->GetLiveEnemies()) Enemy->Kill();
+	}
+	TestEqual(TEXT("The waves lead to the boss phase"), Director->GetPhaseIndex(), BossPhase);
+	TestTrue(TEXT("The boss comes into play"), Boss->IsActive());
+	TestTrue(TEXT("At the centre entrance"), Boss->GetActorLocation().Equals(FVector(2300.f, 0.f, 0.f), 1.f));
+	TestTrue(TEXT("Facing the rig"), Boss->GetActorForwardVector().X < -0.99f);
+	TestEqual(TEXT("Not complete until it dies"), Flow->GetStage(), EETMFlowStage::Level);
+
+	// Failing here retries the boss, not the waves.
+	Rig->RigIntegrity->ApplyIntegrityDamage(10000.f);
+	for (float T = 0.f; T < Mode->AutoRetrySeconds + 1.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestEqual(TEXT("Retry starts at the boss"), Director->GetPhaseIndex(), BossPhase);
+	TestTrue(TEXT("The boss is back"), Boss->IsActive() && Director->GetState() == EEncounterState::Running);
+
+	// Adds arrive; the boss's death ends the level and takes them with it.
+	for (float T = 0.f; T < 20.f && Director->GetLiveCount() == 0; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestTrue(TEXT("Adds support the boss"), Director->GetLiveCount() > 0 && Director->GetLiveCount() <= 3);
+	Boss->Kill();
+	for (float T = 0.f; T < 1.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestEqual(TEXT("The boss's death completes Level 1"), Flow->GetStage(), EETMFlowStage::LevelResults);
+	TestEqual(TEXT("No adds left behind the results"), Director->GetLiveCount(), 0);
 	Wrapper.DestroyTestWorld(false);
 	return true;
 }

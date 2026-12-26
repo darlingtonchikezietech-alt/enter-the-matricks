@@ -22,6 +22,8 @@
 // Arena maps (any map with a mission objective and an encounter director, e.g. L1_Breach from T-0020) are
 // played as they are: the rig goes to the map's player start, the map's first directional light does the
 // fades, and the director plays its own phases, or the stand-in waves while it has none (until T-0026).
+// Level 1's stand-in ends with the Gatebreaker at the centre entrance (T-0074): any schedule with a phase named
+// after the boss gets one, unless the map already has its own.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -35,6 +37,7 @@
 class ADirectionalLight;
 class AEncounterDirector;
 class AETMMenuPanel;
+class AGatebreaker;
 class AMissionObjective;
 class UETMCampaignFlow;
 
@@ -69,6 +72,8 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") AEncounterDirector* GetSandboxDirector() const { return Director; }
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") AMissionObjective* GetSandboxObjective() const { return Objective; }
+	/** The boss brought in for this level, if its schedule has a boss phase. */
+	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") AGatebreaker* GetBoss() const { return Boss; }
 	/** The menu or results panel on show, if any. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") AETMMenuPanel* GetPanel() const { return Panel; }
 	/** Light intensity after the fade is applied. */
@@ -102,6 +107,8 @@ private:
 	void BuildRange();
 	void BuildObjective();
 	void StartEncounter(const TArray<FEncounterPhase>& Phases);
+	/** Parks a Gatebreaker at the centre entrance if the schedule has its phase; the director wakes it. */
+	void PlaceBoss();
 	void ShowPanel(EETMFlowStage Stage);
 	APawn* FindRigPawn() const;
 	/** Puts the rig at the range's origin on its mount (RigBaseHeight), facing down the centre lane. */
@@ -116,6 +123,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UETMCampaignFlow> Flow;
 	UPROPERTY(Transient) TObjectPtr<AEncounterDirector> Director;
 	UPROPERTY(Transient) TObjectPtr<AMissionObjective> Objective;
+	UPROPERTY(Transient) TObjectPtr<AGatebreaker> Boss;
 	UPROPERTY(Transient) TObjectPtr<ADirectionalLight> Sun;
 	UPROPERTY(Transient) TObjectPtr<AETMMenuPanel> Panel;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> SandboxActors;
