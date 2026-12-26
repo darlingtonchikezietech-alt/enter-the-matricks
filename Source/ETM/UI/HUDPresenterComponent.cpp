@@ -109,6 +109,7 @@ void UHUDPresenterComponent::BeginPlay()
 	RigLabel = MakeText(TEXT("HudRigLabel"), Rig->RigFrame, RigBarLocation + FVector(0.f, 0.f, 5.f), 4.f, false);
 	BraceBar = MakeBar(TEXT("HudBrace"), Rig->RigFrame, BraceBarLocation, BraceBarSize);
 	ObjectiveLine = MakeText(TEXT("HudObjectiveLine"), Rig->RigFrame, ObjectiveLineLocation, 3.f, false);
+	ObjectiveLine->SetText(FText::GetEmpty()); // a text component starts as "Text", which showed until a line was set
 	SecondaryLine = MakeText(TEXT("HudSecondary"), Rig->RigFrame, SecondaryLineLocation, 3.f, false);
 	SecondaryLine->SetVisibility(false);
 	if (Rig->RigIntegrity)
