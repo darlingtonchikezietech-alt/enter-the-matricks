@@ -33,7 +33,12 @@ void UMissilePodComponent::AdvanceReload(float DeltaTime)
 AETMMissile* UMissilePodComponent::Fire()
 {
 	UWorld* World = GetWorld();
-	if (!World || !Cannon || Pod.Count <= 0) return nullptr;
+	if (!World || !Cannon) return nullptr;
+	if (Pod.Count <= 0)
+	{
+		OnDryFire.Broadcast();
+		return nullptr;
+	}
 
 	const FVector Direction = Cannon->GetBarrelDirection().GetSafeNormal();
 	const FVector Start = Cannon->GetMuzzleLocation() + Direction * LaunchOffsetCm;

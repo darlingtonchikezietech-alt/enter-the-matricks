@@ -85,7 +85,8 @@ void UMissileHudComponent::UpdateArm(FArm& Arm, bool bLeft, const FVector& Head)
 	// Pod count, with the countdown to the next missile while one is coming back.
 	if (Pod && Arm.PodText)
 	{
-		FString Text = FString::Printf(TEXT("MSL %d"), Pod->GetMissileCount());
+		// An empty pod says so in words, not only with a zero (T-0064).
+		FString Text = Pod->GetMissileCount() > 0 ? FString::Printf(TEXT("MSL %d"), Pod->GetMissileCount()) : FString(TEXT("EMPTY"));
 		if (Pod->GetMissileCount() < Pod->GetCapacity())
 		{
 			const float Left = (1.f - Pod->GetReloadProgress()) * Pod->ReloadSeconds;

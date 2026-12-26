@@ -18,6 +18,7 @@ class UCannonFeedbackComponent;
 class UMissileLockComponent;
 class UMissilePodComponent;
 class UMissileHudComponent;
+class UMissileFeedbackComponent;
 class UHUDPresenterComponent;
 class UDefenseComponent;
 class UIntegrityComponent;
@@ -92,6 +93,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UMissilePodComponent> RightMissilePod;
 	/** Missile count on each housing and the lock reticle on the target (T-0063). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UMissileHudComponent> MissileHud;
+	/** Each arm's pod presentation: launcher, recoil, flash, haptics and sound (T-0064). Cosmetic only. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UMissileFeedbackComponent> LeftMissileFeedback;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UMissileFeedbackComponent> RightMissileFeedback;
 	/** The diegetic HUD on the frame, housings and in the world (bible section 11). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UHUDPresenterComponent> HUD;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UDefenseComponent> Defense;
