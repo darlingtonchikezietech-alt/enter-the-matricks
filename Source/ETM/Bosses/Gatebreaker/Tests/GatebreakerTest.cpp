@@ -11,6 +11,7 @@
 #include "Combat/IntegrityComponent.h"
 #include "Combat/DefenseComponent.h"
 #include "Weapons/CannonHeatModel.h"
+#include "Weapons/ETMMissile.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -200,6 +201,47 @@ bool FETMGatebreakerBreachTest::RunTest(const FString&)
 	// The chamber is whole again for the next furnace.
 	TestTrue(TEXT("Third furnace"), W.RunUntil([&W] { return W.Boss->GetCurrentAttack() == EGatebreakerAttack::Furnace; }, 20.f));
 	TestEqual(TEXT("Chamber rebuilt for each furnace"), W.Boss->GetPartHealth(AGatebreaker::ChamberPart), 240.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMGatebreakerMissileTest, "ETM.Bosses.Gatebreaker.MissilesHitTheOpenTarget", ETMBossTestFlags)
+bool FETMGatebreakerMissileTest::RunTest(const FString&)
+{
+	FTestWorld W;
+	W.Activate();
+	// Fires from the rig's side, 30 m out, with a sideways launch so only homing can bring it onto the target.
+	const auto FireLocked = [&W](float Side)
+	{
+		AETMMissile* Missile = W.World->SpawnActor<AETMMissile>(FVector(0.f, 60.f * Side, 150.f), FRotator::ZeroRotator);
+		Missile->Launch(FVector(1.f, 0.15f * Side, 0.f).GetSafeNormal(), W.Boss);
+		for (int32 i = 0; i < 72 * 3 && !Missile->HasDetonated(); ++i) Missile->AdvanceFlight(Frame72);
+		return Missile->HasDetonated();
+	};
+
+	// Phase 1: whichever node is open takes the hit.
+	for (const FName Node : { AGatebreaker::NodeLeftPart, AGatebreaker::NodeRightPart })
+	{
+		TestTrue(TEXT("Node opens"), W.RunUntil([&W, Node] { return W.Boss->IsTargetExposed(Node); }, 20.f));
+		const UPrimitiveComponent* Mesh = Node == AGatebreaker::NodeLeftPart ? W.Boss->NodeLeft.Get() : W.Boss->NodeRight.Get();
+		TestTrue(TEXT("Aims at the open node"), W.Boss->GetAimPoint().Equals(Mesh->GetComponentLocation(), 0.1f));
+		const float Before = W.Boss->GetPartHealth(Node);
+		TestTrue(TEXT("Missile reaches the node"), FireLocked(1.f));
+		TestTrue(FString::Printf(TEXT("Open node is damaged (%.0f -> %.0f)"), Before, W.Boss->GetPartHealth(Node)), W.Boss->GetPartHealth(Node) < Before);
+	}
+
+	// Phase 2: a direct hit on the open core is worth 300 x2.
+	W.BreakNodes();
+	TestTrue(TEXT("Core opens"), W.RunUntil([&W] { return W.Boss->IsTargetExposed(AGatebreaker::CorePart); }, 20.f));
+	TestTrue(TEXT("Aims at the open core"), W.Boss->GetAimPoint().Equals(W.Boss->Core->GetComponentLocation(), 0.1f));
+	const float CoreBefore = W.Boss->GetCoreHealth();
+	TestTrue(TEXT("Missile reaches the core"), FireLocked(-1.f));
+	TestEqual(TEXT("Core takes the full weak-point hit"), CoreBefore - W.Boss->GetCoreHealth(), 600.f);
+
+	// Shut again: missiles deflect, as cannon fire does.
+	TestTrue(TEXT("Core closes"), W.RunUntil([&W] { return !W.Boss->IsTargetExposed(AGatebreaker::CorePart); }, 7.f));
+	const float Shut = W.Boss->GetCoreHealth();
+	FireLocked(1.f);
+	TestEqual(TEXT("A shut core takes nothing"), W.Boss->GetCoreHealth(), Shut);
 	return true;
 }
 

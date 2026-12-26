@@ -85,7 +85,8 @@ void UMissileHudComponent::UpdateArm(FArm& Arm, bool bLeft, const FVector& Head)
 	// Pod count, with the countdown to the next missile while one is coming back.
 	if (Pod && Arm.PodText)
 	{
-		FString Text = FString::Printf(TEXT("MSL %d"), Pod->GetMissileCount());
+		// An empty pod says so in words, not only with a zero (T-0064).
+		FString Text = Pod->GetMissileCount() > 0 ? FString::Printf(TEXT("MSL %d"), Pod->GetMissileCount()) : FString(TEXT("EMPTY"));
 		if (Pod->GetMissileCount() < Pod->GetCapacity())
 		{
 			const float Left = (1.f - Pod->GetReloadProgress()) * Pod->ReloadSeconds;
@@ -122,7 +123,7 @@ void UMissileHudComponent::UpdateArm(FArm& Arm, bool bLeft, const FVector& Head)
 			Arm.Reticle->SetTextRenderColor(bLocked ? LockedColour : BuildingColour);
 		}
 		// Both arms on one enemy: the left reticle sits a little higher so the two never overlap.
-		FVector Centre = Target->GetComponentsBoundingBox(false).GetCenter();
+		FVector Centre = Target->GetAimPoint();
 		const float Distance = FVector::Dist(Head, Centre);
 		const float Size = FMath::Clamp(Distance / 100.f * ReticleSizePerMetre, 12.f, 120.f);
 		if (bLeft) Centre.Z += Size * 0.9f;

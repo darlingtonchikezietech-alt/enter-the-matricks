@@ -435,3 +435,9 @@ void AEnemyBase::SetPartCollisionEnabled(FName PartName, bool bEnabled)
 		}
 	}
 }
+
+FVector AEnemyBase::GetAimPoint() const
+{
+	// Not the actor's root, which is often at its feet.
+	return GetComponentsBoundingBox(/*bNonColliding*/ false).GetCenter();
+}
