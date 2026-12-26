@@ -1,0 +1,66 @@
+// AETMMissile: one guided missile from a cannon's pod (P-35, T-0062).
+// Flies at 25 m/s along the barrel; with a locked target it turns toward it at a limited rate, so the flight
+// reads as a curve. Detonates on hitting an enemy or world geometry, or after 60 m. The blast does 300 to an
+// enemy it hits directly (weak point x2, armour and immunity as for cannon shots) and 120 splash with linear
+// falloff to every other enemy within 3 m. It only ever damages enemies: never the rig or the objective.
+// Placeholder look (engine shapes); launch and blast presentation is T-0064.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "ETMMissile.generated.h"
+
+class AEnemyBase;
+class AETMMissile;
+class UStaticMeshComponent;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMissileDetonated, AETMMissile*, Missile, FVector, Location);
+
+UCLASS(NotBlueprintable)
+class ETM_API AETMMissile : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AETMMissile();
+
+	/** Starts the flight from where the missile is, along Direction; Target may be null (straight flight). */
+	void Launch(const FVector& Direction, AEnemyBase* Target);
+
+	virtual void Tick(float DeltaSeconds) override;
+	/** One step of flight; Tick calls it, tests may too. */
+	void AdvanceFlight(float DeltaSeconds);
+
+	UFUNCTION(BlueprintPure, Category = "ETM|Missile") bool HasDetonated() const { return bDetonated; }
+	UFUNCTION(BlueprintPure, Category = "ETM|Missile") float GetDistanceTravelled() const { return Travelled; }
+	UFUNCTION(BlueprintPure, Category = "ETM|Missile") FVector GetDirection() const { return Direction; }
+	UFUNCTION(BlueprintPure, Category = "ETM|Missile") AEnemyBase* GetTarget() const { return Target.Get(); }
+	/** The enemy the missile struck directly, if any (valid after detonation). */
+	UFUNCTION(BlueprintPure, Category = "ETM|Missile") AActor* GetDirectHitActor() const { return DirectHitActor.Get(); }
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float SpeedCmPerSec = 2500.f;       // 25 m/s
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float MaxTurnDegPerSec = 150.f;     // about a 9.5 m turn radius
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float MaxRangeCm = 6000.f;          // 60 m
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float DirectDamage = 300.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float SplashDamage = 120.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float SplashRadiusCm = 300.f;       // 3 m
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float WeakPointMultiplier = 2.f;    // direct hits only
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float ArmorMultiplier = 0.25f;
+	/** Radius of the swept body, so near-misses on thin parts still connect. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float CollisionRadiusCm = 12.f;
+
+	UPROPERTY(BlueprintAssignable, Category = "ETM|Missile") FOnMissileDetonated OnDetonated;
+
+private:
+	void Detonate(const FVector& Location, const FHitResult* Hit);
+	void ApplySplash(const FVector& Location, const AActor* Skip);
+
+	UPROPERTY(VisibleAnywhere, Category = "ETM|Missile") TObjectPtr<UStaticMeshComponent> Body;
+
+	FVector Direction = FVector::ForwardVector;
+	TWeakObjectPtr<AEnemyBase> Target;
+	TWeakObjectPtr<AActor> DirectHitActor;
+	float Travelled = 0.f;
+	bool bLaunched = false;
+	bool bDetonated = false;
+};
