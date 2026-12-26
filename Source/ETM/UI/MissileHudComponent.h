@@ -1,7 +1,9 @@
 // UMissileHudComponent: the missile part of the diegetic HUD (P-35, T-0063).
-//   Pod count     -> "MSL 2" on each cannon housing, with the reload countdown while a missile is coming back
+//   Pod count     -> "MSL 5" on each cannon housing, with the reload countdown while a missile is coming back
 //   Lock reticle  -> brackets around the enemy a cannon is locking; they close in as the lock builds and read
-//                    "[LOCK]" once locked (shape and text change, not only colour: bible section 11)
+//                    "[L LOCK]" or "[R LOCK]" once locked (shape and text change, not only colour: bible section 11)
+//   Arm colour    -> left cyan, right magenta, on both the gun's label and its reticle, so each lock can be
+//                    matched to its gun at a glance (owner headset request, T-0073)
 // Placeholder engine text until UI art (T-0034). Lock haptics and sound are T-0064.
 #pragma once
 
@@ -29,6 +31,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|HUD") FString GetPodText(bool bLeft) const;
 	UFUNCTION(BlueprintPure, Category = "ETM|HUD") FString GetReticleText(bool bLeft) const;
 	UFUNCTION(BlueprintPure, Category = "ETM|HUD") bool IsReticleShown(bool bLeft) const;
+	/** The arm's own colour, as drawn on its label and reticle (tests). */
+	FColor GetPodColour(bool bLeft) const;
+	FColor GetReticleColour(bool bLeft) const;
 	/** Where the reticle sits (the target's centre), valid while shown. */
 	FVector GetReticleLocation(bool bLeft) const;
 
@@ -50,7 +55,7 @@ private:
 		bool bReticleShown = false;
 	};
 
-	UTextRenderComponent* MakeText(const TCHAR* Name, USceneComponent* Parent, const FVector& Location, float Size, bool bWorldSpace);
+	UTextRenderComponent* MakeText(const TCHAR* Name, USceneComponent* Parent, const FVector& Location, float Size, const FColor& Colour, bool bWorldSpace);
 	void UpdateArm(FArm& Arm, bool bLeft, const FVector& Head);
 
 	UPROPERTY(Transient) TObjectPtr<AXRSeatedRigPawn> Rig;

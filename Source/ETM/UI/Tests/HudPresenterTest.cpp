@@ -277,19 +277,19 @@ bool FETMMissileHudTest::RunTest(const FString&)
 	if (!MissileHud) return false;
 	MissileHud->SetupHud();
 	MissileHud->AdvanceHud();
-	TestEqual(TEXT("Full right pod"), MissileHud->GetPodText(false), FString(TEXT("MSL 2")));
-	TestEqual(TEXT("Full left pod"), MissileHud->GetPodText(true), FString(TEXT("MSL 2")));
+	TestEqual(TEXT("Full right pod"), MissileHud->GetPodText(false), FString(TEXT("MSL 5")));
+	TestEqual(TEXT("Full left pod"), MissileHud->GetPodText(true), FString(TEXT("MSL 5")));
 
 	// Firing the right pod shows the count and the reload countdown; the left is untouched.
 	TestTrue(TEXT("Rig fires the right missile"), W.Rig->FireMissile(false));
 	MissileHud->AdvanceHud();
-	TestEqual(TEXT("Right pod after one shot"), MissileHud->GetPodText(false), FString(TEXT("MSL 1  +7s")));
-	TestEqual(TEXT("Left pod untouched"), MissileHud->GetPodText(true), FString(TEXT("MSL 2")));
+	TestEqual(TEXT("Right pod after one shot"), MissileHud->GetPodText(false), FString(TEXT("MSL 4  +7s")));
+	TestEqual(TEXT("Left pod untouched"), MissileHud->GetPodText(true), FString(TEXT("MSL 5")));
 	for (int i = 0; i < 3 * 72; ++i) W.Rig->RightMissilePod->AdvanceReload(Frame72);
 	MissileHud->AdvanceHud();
-	TestEqual(TEXT("Countdown runs"), MissileHud->GetPodText(false), FString(TEXT("MSL 1  +4s")));
+	TestEqual(TEXT("Countdown runs"), MissileHud->GetPodText(false), FString(TEXT("MSL 4  +4s")));
 
-	// No target: no reticle. An enemy on the right barrel: brackets close, then "[LOCK]".
+	// No target: no reticle. An enemy on the right barrel: brackets close, then "[R LOCK]".
 	TestFalse(TEXT("No reticle without a target"), MissileHud->IsReticleShown(false));
 	AShardling* Enemy = W.World->SpawnActor<AShardling>(FVector(1500.f, 300.f, 0.f), FRotator::ZeroRotator);
 	Enemy->Activate(FTransform(FRotator(0.f, 180.f, 0.f), FVector(1500.f, 300.f, 0.f)));
@@ -305,7 +305,9 @@ bool FETMMissileHudTest::RunTest(const FString&)
 	TestTrue(TEXT("Brackets close in as the lock builds"), MissileHud->GetReticleText(false).Len() < Wide.Len());
 	for (int i = 0; i < 20; ++i) W.Rig->RightMissileLock->AdvanceLock(Frame72);
 	MissileHud->AdvanceHud();
-	TestEqual(TEXT("Locked reads LOCK"), MissileHud->GetReticleText(false), FString(TEXT("[LOCK]")));
+	TestEqual(TEXT("Locked reads LOCK"), MissileHud->GetReticleText(false), FString(TEXT("[R LOCK]")));
+	TestTrue(TEXT("Each arm has its own colour"), MissileHud->GetReticleColour(true) != MissileHud->GetReticleColour(false));
+	TestTrue(TEXT("Each gun's label matches its reticle"), MissileHud->GetPodColour(true) == MissileHud->GetReticleColour(true) && MissileHud->GetPodColour(false) == MissileHud->GetReticleColour(false));
 	TestTrue(TEXT("Reticle sits on the target"), FVector::Dist(MissileHud->GetReticleLocation(false), Enemy->GetComponentsBoundingBox(false).GetCenter()) < 1.f);
 	TestFalse(TEXT("Left arm shows no reticle"), MissileHud->IsReticleShown(true));
 
@@ -343,13 +345,13 @@ bool FETMMissileFeedbackTest::RunTest(const FString&)
 	TestTrue(TEXT("No camera motion"), W.Rig->Camera->GetComponentTransform().Equals(CameraBefore, 0.01f));
 
 	// Empty pod: a click and a light tick; the HUD says EMPTY.
-	W.Rig->FireMissile(false);
+	while (W.Rig->RightMissilePod->GetMissileCount() > 0) W.Rig->FireMissile(false);
 	TestFalse(TEXT("Empty pod fires nothing"), W.Rig->FireMissile(false));
 	TestEqual(TEXT("Dry fire clicks"), Right->GetDryClicks(), 1);
 	TestTrue(TEXT("Dry fire haptic is light"), Right->GetLastHaptic().Amplitude < 0.5f);
 	W.Rig->MissileHud->SetupHud();
 	W.Rig->MissileHud->AdvanceHud();
-	TestTrue(TEXT("HUD says EMPTY"), W.Rig->MissileHud->GetPodText(false).StartsWith(TEXT("EMPTY")));
+	TestEqual(TEXT("HUD says EMPTY and counts down the full reload"), W.Rig->MissileHud->GetPodText(false), FString(TEXT("EMPTY  +10s")));
 
 	// Lock acquired: a short tick on that hand.
 	AShardling* Enemy = W.World->SpawnActor<AShardling>(FVector(1500.f, -300.f, 0.f), FRotator::ZeroRotator);

@@ -14,6 +14,7 @@ void UMissilePodComponent::OnRegister()
 	Super::OnRegister();
 	Pod.Capacity = FMath::Max(1, Capacity);
 	Pod.ReloadSeconds = ReloadSeconds;
+	Pod.EmptyReloadSeconds = EmptyReloadSeconds;
 	Pod.Count = Pod.Capacity;
 	Pod.ReloadTimer = 0.f;
 }
@@ -27,6 +28,7 @@ void UMissilePodComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 void UMissilePodComponent::AdvanceReload(float DeltaTime)
 {
 	Pod.ReloadSeconds = ReloadSeconds;
+	Pod.EmptyReloadSeconds = EmptyReloadSeconds;
 	if (Pod.Step(DeltaTime)) OnMissileCountChanged.Broadcast(Pod.Count);
 }
 
