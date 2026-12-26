@@ -173,8 +173,12 @@ namespace ETMInput
 			bool bBrace = false;
 			if (Scheme == ERigControlScheme::GripVent)
 			{
-				Out.bVentLeft = Gates[0].Step(In.LeftGrip, Dt, Tuning);
-				Out.bVentRight = Gates[1].Step(In.RightGrip, Dt, Tuning);
+				// The trigger wins (T-0072): players clench the handles while they shoot, and in a headset run a
+				// grip held at 1.0 silenced the gun through five trigger pulls. Gripping vents between bursts.
+				const bool bGripLeft = Gates[0].Step(In.LeftGrip, Dt, Tuning);
+				const bool bGripRight = Gates[1].Step(In.RightGrip, Dt, Tuning);
+				Out.bVentLeft = bGripLeft && !Out.bFireLeft;
+				Out.bVentRight = bGripRight && !Out.bFireRight;
 			}
 			else
 			{
