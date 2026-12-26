@@ -6,6 +6,11 @@
 
 #include "UI/HUDPresenterComponent.h"
 #include "UI/HudModel.h"
+#include "UI/MissileHudComponent.h"
+#include "Weapons/MissileLockComponent.h"
+#include "Weapons/MissilePodComponent.h"
+#include "Weapons/ETMMissile.h"
+#include "Enemies/Archetypes/Shardling.h"
 #include "Player/XRSeatedRigPawn.h"
 #include "Bosses/Gatebreaker/Gatebreaker.h"
 #include "Combat/DefenseComponent.h"
@@ -257,6 +262,55 @@ bool FETMHudBossTest::RunTest(const FString&)
 	// Anything still marked must be a target that really is open (by now the furnace chamber may be).
 	TestEqual(TEXT("Markers match the open targets"), W.Hud->GetShownBossMarkerCount(),
 		(Boss->IsTargetExposed(AGatebreaker::ChamberPart) ? 1 : 0) + (Boss->IsTargetExposed(AGatebreaker::NodeRightPart) ? 1 : 0));
+	return true;
+}
+
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMMissileHudTest, "ETM.UI.Hud.Missiles", ETMHudTestFlags)
+bool FETMMissileHudTest::RunTest(const FString&)
+{
+	FTestWorld W;
+	UMissileHudComponent* MissileHud = W.Rig->MissileHud;
+	TestNotNull(TEXT("Rig has a missile HUD"), MissileHud);
+	if (!MissileHud) return false;
+	MissileHud->SetupHud();
+	MissileHud->AdvanceHud();
+	TestEqual(TEXT("Full right pod"), MissileHud->GetPodText(false), FString(TEXT("MSL 2")));
+	TestEqual(TEXT("Full left pod"), MissileHud->GetPodText(true), FString(TEXT("MSL 2")));
+
+	// Firing the right pod shows the count and the reload countdown; the left is untouched.
+	TestTrue(TEXT("Rig fires the right missile"), W.Rig->FireMissile(false));
+	MissileHud->AdvanceHud();
+	TestEqual(TEXT("Right pod after one shot"), MissileHud->GetPodText(false), FString(TEXT("MSL 1  +7s")));
+	TestEqual(TEXT("Left pod untouched"), MissileHud->GetPodText(true), FString(TEXT("MSL 2")));
+	for (int i = 0; i < 3 * 72; ++i) W.Rig->RightMissilePod->AdvanceReload(Frame72);
+	MissileHud->AdvanceHud();
+	TestEqual(TEXT("Countdown runs"), MissileHud->GetPodText(false), FString(TEXT("MSL 1  +4s")));
+
+	// No target: no reticle. An enemy on the right barrel: brackets close, then "[LOCK]".
+	TestFalse(TEXT("No reticle without a target"), MissileHud->IsReticleShown(false));
+	AShardling* Enemy = W.World->SpawnActor<AShardling>(FVector(1500.f, 300.f, 0.f), FRotator::ZeroRotator);
+	Enemy->Activate(FTransform(FRotator(0.f, 180.f, 0.f), FVector(1500.f, 300.f, 0.f)));
+	UCannonComponent* Right = W.Rig->RightCannon;
+	Right->SetAimDirection((Enemy->GetComponentsBoundingBox(false).GetCenter() - Right->GetMuzzleLocation()).GetSafeNormal());
+	Right->AdvanceCannon(1.f);
+	for (int i = 0; i < 10; ++i) W.Rig->RightMissileLock->AdvanceLock(Frame72);
+	MissileHud->AdvanceHud();
+	TestTrue(TEXT("Reticle shows while the lock builds"), MissileHud->IsReticleShown(false));
+	const FString Wide = MissileHud->GetReticleText(false);
+	for (int i = 0; i < 15; ++i) W.Rig->RightMissileLock->AdvanceLock(Frame72);
+	MissileHud->AdvanceHud();
+	TestTrue(TEXT("Brackets close in as the lock builds"), MissileHud->GetReticleText(false).Len() < Wide.Len());
+	for (int i = 0; i < 20; ++i) W.Rig->RightMissileLock->AdvanceLock(Frame72);
+	MissileHud->AdvanceHud();
+	TestEqual(TEXT("Locked reads LOCK"), MissileHud->GetReticleText(false), FString(TEXT("[LOCK]")));
+	TestTrue(TEXT("Reticle sits on the target"), FVector::Dist(MissileHud->GetReticleLocation(false), Enemy->GetComponentsBoundingBox(false).GetCenter()) < 1.f);
+	TestFalse(TEXT("Left arm shows no reticle"), MissileHud->IsReticleShown(true));
+
+	Enemy->Kill();
+	W.Rig->RightMissileLock->AdvanceLock(Frame72);
+	MissileHud->AdvanceHud();
+	TestFalse(TEXT("Reticle goes when the target dies"), MissileHud->IsReticleShown(false));
 	return true;
 }
 

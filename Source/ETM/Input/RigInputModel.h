@@ -45,6 +45,9 @@ namespace ETMInput
 		bool bBracePressed = false;
 		bool bConfirmPressed = false;
 		bool bPausePressed = false;
+		/** P-35: B fires the right missile pod, Y the left, in both schemes, unless a prompt takes B/Y as confirm. */
+		bool bMissileLeftPressed = false;
+		bool bMissileRightPressed = false;
 	};
 
 	/** P-12 grip gate: opens after the grip has stayed above the threshold for the hold time. */
@@ -104,7 +107,16 @@ namespace ETMInput
 			Scheme = NewScheme;
 			Gates[0] = Gates[1] = FGripGate();
 			bPrevBrace = bPrevConfirm = bPrevMenu = true; // a button held through the switch must be released first
+			bPrevSecondary[0] = bPrevSecondary[1] = true;
 		}
+
+		/**
+		 * While a contextual objective prompt is shown, B/Y confirm it instead of firing missiles (bible section 4).
+		 * A button held across the change must be released first, so one press never does both: Step records the
+		 * raw B/Y state every frame, so a held button already counts as "was down".
+		 */
+		void SetPromptActive(bool bActive) { bPromptActive = bActive; }
+		bool IsPromptActive() const { return bPromptActive; }
 
 		const FRigVentStats& GetStats(ERigControlScheme ForScheme) const { return Stats[static_cast<int32>(ForScheme)]; }
 		void ResetStats() { Stats[0] = Stats[1] = FRigVentStats(); }
@@ -136,6 +148,8 @@ namespace ETMInput
 			bPrevPauseSecondary = bSecondary;
 			bPrevBrace = IsBraceDown(In);
 			bPrevConfirm = bSecondary;
+			bPrevSecondary[0] = In.bLeftSecondary;
+			bPrevSecondary[1] = In.bRightSecondary;
 			bPrevMenu = In.bMenu;
 			return Action;
 		}
@@ -172,14 +186,22 @@ namespace ETMInput
 			TrackVent(0, Out.bVentLeft, Out.bFireLeft, Dt, S);
 			TrackVent(1, Out.bVentRight, Out.bFireRight, Dt, S);
 
-			// B is the objective interaction (bible section 4); Y mirrors it for the left hand.
-			const bool bConfirm = In.bRightSecondary || In.bLeftSecondary;
+			// B/Y: the objective interaction while its prompt is shown (bible section 4), otherwise the missile pods
+			// (P-35). Both schemes leave B/Y free: A/X are brace (grip scheme) or vent (button scheme).
+			const bool bConfirm = bPromptActive && (In.bRightSecondary || In.bLeftSecondary);
+			if (!bPromptActive)
+			{
+				Out.bMissileLeftPressed = In.bLeftSecondary && !bPrevSecondary[0];
+				Out.bMissileRightPressed = In.bRightSecondary && !bPrevSecondary[1];
+			}
 
 			Out.bBracePressed = bBrace && !bPrevBrace;
 			Out.bConfirmPressed = bConfirm && !bPrevConfirm;
 			Out.bPausePressed = In.bMenu && !bPrevMenu;
 			bPrevBrace = bBrace;
-			bPrevConfirm = bConfirm;
+			bPrevConfirm = In.bRightSecondary || In.bLeftSecondary;
+			bPrevSecondary[0] = In.bLeftSecondary;
+			bPrevSecondary[1] = In.bRightSecondary;
 			bPrevMenu = In.bMenu;
 			return Out;
 		}
@@ -236,6 +258,8 @@ namespace ETMInput
 		bool bPrevBrace = false;
 		bool bPrevConfirm = false;
 		bool bPrevMenu = false;
+		bool bPrevSecondary[2] = { false, false }; // Y, B: missile edges
+		bool bPromptActive = false;
 		bool bPrevPauseTrigger = true;
 		bool bPrevPausePrimary = true;
 		bool bPrevPauseSecondary = true;

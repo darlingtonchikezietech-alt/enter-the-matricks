@@ -34,6 +34,9 @@ public:
 
 	/** Switches mapping at any time (settings menu). Saved to the input slot when bSave is set. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Input") void SetControlScheme(ERigControlScheme NewScheme, bool bSave = true);
+	/** Objective prompts call this while shown: B/Y then confirm the interaction instead of firing missiles. */
+	UFUNCTION(BlueprintCallable, Category = "ETM|Input") void SetInteractionPromptActive(bool bActive) { Router.SetPromptActive(bActive); }
+	UFUNCTION(BlueprintPure, Category = "ETM|Input") bool IsInteractionPromptActive() const { return Router.IsPromptActive(); }
 	UFUNCTION(BlueprintPure, Category = "ETM|Input") ERigControlScheme GetControlScheme() const { return Router.GetScheme(); }
 
 	/** Accidental-vent counters for one scheme since the last reset (P-12, M1 playtest). */

@@ -139,6 +139,8 @@ void ARigPlayerController::ProcessRawInput(const ETMInput::FRawInput& Raw, float
 		{
 			Rig->ActivateBrace();
 		}
+		if (Commands.bMissileLeftPressed) Rig->FireMissile(true);   // Y
+		if (Commands.bMissileRightPressed) Rig->FireMissile(false); // B
 	}
 	if (Commands.bConfirmPressed) OnConfirmInteraction.Broadcast();
 	if (Commands.bPausePressed) OnPauseRequested.Broadcast();
