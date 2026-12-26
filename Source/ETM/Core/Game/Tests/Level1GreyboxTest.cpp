@@ -1,6 +1,6 @@
-// Automation tests for the Level 1 greybox (T-0020): the generated map follows the bible's layout rules, and
-// the game mode plays any arena map through the campaign flow.
-// Run: UnrealEditor-Cmd ETM.uproject -ExecCmds="Automation RunTests ETM.Level1; Quit" -unattended -nullrdr
+// Automation tests for the Level 1 and Level 2 greyboxes (T-0020, T-0027): the generated maps follow the bible's
+// layout rules, and the game mode plays any arena map through the campaign flow.
+// Run: UnrealEditor-Cmd ETM.uproject -ExecCmds="Automation RunTests ETM.Level; Quit" -unattended -nullrdr
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -27,6 +27,7 @@ namespace
 {
 	const EAutomationTestFlags ETMLevelTestFlags = EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter;
 	const TCHAR* L1MapObject = TEXT("/Game/ETM/Maps/L1_Breach.L1_Breach");
+	const TCHAR* L2MapObject = TEXT("/Game/ETM/Maps/L2_Junction.L2_Junction");
 	const float Frame72 = 1.f / 72.f;
 
 	/** Actors of a loaded (not playing) map are not registered: their root's relative transform is their world transform. */
@@ -51,89 +52,183 @@ namespace
 	}
 }
 
+namespace
+{
+	/** What a layout check found in a map, for the level-specific checks that follow it. */
+	struct FArenaLayout
+	{
+		FTransform Rig;
+		FVector Eye = FVector::ZeroVector;
+		FVector Objective = FVector::ZeroVector;
+		TArray<AStaticMeshActor*> Meshes;
+
+		/** Greybox meshes whose editor label starts with Prefix (labels come from the generator script). */
+		TArray<AStaticMeshActor*> FindMeshes(const TCHAR* Prefix) const
+		{
+			TArray<AStaticMeshActor*> Found;
+#if WITH_EDITOR
+			for (AStaticMeshActor* M : Meshes) if (M->GetActorLabel(false).StartsWith(Prefix)) Found.Add(M);
+#endif
+			return Found;
+		}
+		/** World-space bounds of a greybox mesh. */
+		static FBox Bounds(const AStaticMeshActor* Actor)
+		{
+			const UStaticMesh* Mesh = Actor->GetStaticMeshComponent()->GetStaticMesh();
+			return Mesh ? Mesh->GetBoundingBox().TransformBy(RootTransform(Actor)) : FBox(ForceInit);
+		}
+		/** First greybox mesh on the line from the eye, or empty when it is clear. Ignore skips the target itself. */
+		FString FirstBlocker(const FVector& To, const AStaticMeshActor* Ignore = nullptr) const
+		{
+			for (const AStaticMeshActor* Mesh : Meshes)
+			{
+				if (Mesh != Ignore && SegmentHitsMesh(Mesh, Eye, To)) return Mesh->GetName();
+			}
+			return FString();
+		}
+	};
+
+	/**
+	 * The rules every arena map follows (bible sections 9-10, P-22): one rig start, one objective in front of and
+	 * below the rig in the centre lane, three separated lane entrances in front inside the aiming envelope,
+	 * clear sight lines to all of them, one shadowless light.
+	 */
+	bool CheckArenaLayout(FAutomationTestBase& Test, const TCHAR* MapObject, const TCHAR* Generator, FArenaLayout& Out)
+	{
+		UWorld* Map = LoadObject<UWorld>(nullptr, MapObject);
+		Test.TestNotNull(FString::Printf(TEXT("%s exists (%s)"), MapObject, Generator), Map);
+		if (!Map || !Map->PersistentLevel) return false;
+
+		TArray<APlayerStart*> Starts;
+		TArray<AMissionObjective*> Objectives;
+		TArray<AEncounterDirector*> Directors;
+		int32 Lights = 0, ShadowLights = 0;
+		Out.Meshes.Reset();
+		for (AActor* Actor : Map->PersistentLevel->Actors)
+		{
+			if (!Actor) continue;
+			if (APlayerStart* S = Cast<APlayerStart>(Actor)) Starts.Add(S);
+			if (AMissionObjective* O = Cast<AMissionObjective>(Actor)) Objectives.Add(O);
+			if (AEncounterDirector* D = Cast<AEncounterDirector>(Actor)) Directors.Add(D);
+			if (AStaticMeshActor* M = Cast<AStaticMeshActor>(Actor)) Out.Meshes.Add(M);
+			if (ADirectionalLight* L = Cast<ADirectionalLight>(Actor))
+			{
+				++Lights;
+				if (L->GetLightComponent()->CastShadows) ++ShadowLights;
+			}
+		}
+		Test.TestEqual(TEXT("One rig start"), Starts.Num(), 1);
+		Test.TestEqual(TEXT("One objective"), Objectives.Num(), 1);
+		Test.TestEqual(TEXT("One encounter director"), Directors.Num(), 1);
+		Test.TestTrue(TEXT("Greybox geometry present"), Out.Meshes.Num() > 30);
+		Test.TestEqual(TEXT("One light"), Lights, 1);
+		Test.TestEqual(TEXT("No shadow-casting lights (Quest baseline)"), ShadowLights, 0);
+		if (Starts.Num() != 1 || Objectives.Num() != 1 || Directors.Num() != 1) return false;
+
+		// The rig frame: the start's location and yaw. The eye is the rig's design eye above it.
+		Out.Rig = RootTransform(Starts[0]);
+		Out.Eye = Out.Rig.TransformPosition(GetDefault<AXRSeatedRigPawn>()->DesignEyeLocation);
+		Out.Objective = RootTransform(Objectives[0]).GetLocation();
+		const FTransform& Rig = Out.Rig;
+		const auto InRig = [&Rig](const FVector& World) { return Rig.InverseTransformPosition(World); };
+		const auto YawOf = [](const FVector& Local) { return FMath::RadiansToDegrees(FMath::Atan2(Local.Y, Local.X)); };
+
+		// P-22: the objective is in front of and below the rig, in the centre lane.
+		const FVector Equipment = InRig(Out.Objective);
+		Test.TestTrue(TEXT("P-22: objective in front"), Equipment.X > 150.f);
+		Test.TestTrue(TEXT("P-22: objective in the centre lane"), FMath::Abs(YawOf(Equipment)) < 10.f);
+		Test.TestTrue(TEXT("P-22: objective below the eye"), Out.Objective.Z + 100.f < Out.Eye.Z);
+
+		// Three lane entrances, all in front, inside the cannons' +/-65 degree envelope, and well apart.
+		TArray<FVector> Entrances;
+		for (const TObjectPtr<AActor>& Entrance : Directors[0]->Entrances)
+		{
+			Test.TestNotNull(TEXT("Entrance set"), Entrance.Get());
+			if (Entrance) Entrances.Add(RootTransform(Entrance).GetLocation());
+		}
+		Test.TestEqual(TEXT("Three entrances (left, centre, right)"), Entrances.Num(), 3);
+		TArray<float> Yaws;
+		for (int32 i = 0; i < Entrances.Num(); ++i)
+		{
+			const FVector Local = InRig(Entrances[i]);
+			const float Yaw = YawOf(Local);
+			Yaws.Add(Yaw);
+			Test.TestTrue(FString::Printf(TEXT("Entrance %d is in front (nothing essential behind)"), i), Local.X > 500.f);
+			Test.TestTrue(FString::Printf(TEXT("Entrance %d inside the aiming envelope (yaw %.0f)"), i, Yaw), FMath::Abs(Yaw) <= 60.f);
+			Test.TestTrue(FString::Printf(TEXT("Entrance %d within 25 m"), i), Local.Size2D() < 2500.f);
+		}
+		if (Yaws.Num() == 3)
+		{
+			Yaws.Sort();
+			Test.TestTrue(TEXT("Lanes separated for independent aiming (25 degrees or more)"), Yaws[1] - Yaws[0] >= 25.f && Yaws[2] - Yaws[1] >= 25.f);
+			Test.TestTrue(TEXT("Left, centre and right"), Yaws[0] < -20.f && FMath::Abs(Yaws[1]) < 10.f && Yaws[2] > 20.f);
+		}
+
+		// Readable entrances: a clear line from the eye to each one (1 m above it) and to the objective.
+		TArray<FVector> Targets;
+		for (const FVector& E : Entrances) Targets.Add(E + FVector(0.f, 0.f, 100.f));
+		Targets.Add(Out.Objective + FVector(0.f, 0.f, 100.f));
+		for (int32 i = 0; i < Targets.Num(); ++i)
+		{
+			const FString Blocker = Out.FirstBlocker(Targets[i]);
+			Test.TestTrue(FString::Printf(TEXT("Clear sight line to target %d (blocked by '%s')"), i, *Blocker), Blocker.IsEmpty());
+		}
+		return true;
+	}
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMLevel1LayoutTest, "ETM.Level1.GreyboxLayout", ETMLevelTestFlags)
 bool FETMLevel1LayoutTest::RunTest(const FString&)
 {
-	UWorld* Map = LoadObject<UWorld>(nullptr, L1MapObject);
-	TestNotNull(TEXT("L1_Breach exists (Tools/LevelGen/make_l1_greybox.py)"), Map);
-	if (!Map || !Map->PersistentLevel) return false;
+	FArenaLayout Layout;
+	return CheckArenaLayout(*this, L1MapObject, TEXT("Tools/LevelGen/make_l1_greybox.py"), Layout);
+}
 
-	TArray<APlayerStart*> Starts;
-	TArray<AMissionObjective*> Objectives;
-	TArray<AEncounterDirector*> Directors;
-	TArray<AStaticMeshActor*> Meshes;
-	int32 Lights = 0, ShadowLights = 0;
-	for (AActor* Actor : Map->PersistentLevel->Actors)
-	{
-		if (!Actor) continue;
-		if (APlayerStart* S = Cast<APlayerStart>(Actor)) Starts.Add(S);
-		if (AMissionObjective* O = Cast<AMissionObjective>(Actor)) Objectives.Add(O);
-		if (AEncounterDirector* D = Cast<AEncounterDirector>(Actor)) Directors.Add(D);
-		if (AStaticMeshActor* M = Cast<AStaticMeshActor>(Actor)) Meshes.Add(M);
-		if (ADirectionalLight* L = Cast<ADirectionalLight>(Actor))
-		{
-			++Lights;
-			if (L->GetLightComponent()->CastShadows) ++ShadowLights;
-		}
-	}
-	TestEqual(TEXT("One rig start"), Starts.Num(), 1);
-	TestEqual(TEXT("One objective (the transfer equipment)"), Objectives.Num(), 1);
-	TestEqual(TEXT("One encounter director"), Directors.Num(), 1);
-	TestTrue(TEXT("Greybox geometry present"), Meshes.Num() > 30);
-	TestEqual(TEXT("One light"), Lights, 1);
-	TestEqual(TEXT("No shadow-casting lights (Quest baseline)"), ShadowLights, 0);
-	if (Starts.Num() != 1 || Objectives.Num() != 1 || Directors.Num() != 1) return false;
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMLevel2LayoutTest, "ETM.Level2.GreyboxLayout", ETMLevelTestFlags)
+bool FETMLevel2LayoutTest::RunTest(const FString&)
+{
+	FArenaLayout Layout;
+	if (!CheckArenaLayout(*this, L2MapObject, TEXT("Tools/LevelGen/make_l2_greybox.py"), Layout)) return false;
+	const auto InRig = [&Layout](const FVector& World) { return Layout.Rig.InverseTransformPosition(World); };
 
-	// The rig frame: the start's location and yaw. The eye is the rig's design eye above it.
-	const FTransform Rig = RootTransform(Starts[0]);
-	const FVector Eye = Rig.TransformPosition(GetDefault<AXRSeatedRigPawn>()->DesignEyeLocation);
-	const auto InRig = [&Rig](const FVector& World) { return Rig.InverseTransformPosition(World); };
-	const auto YawOf = [](const FVector& Local) { return FMath::RadiansToDegrees(FMath::Atan2(Local.Y, Local.X)); };
+	// Bible section 10: the power junction is in the lower foreground.
+	TestTrue(TEXT("Junction in the foreground (within 6 m)"), InRig(Layout.Objective).Size2D() < 600.f);
 
-	// P-22: the transfer equipment is in front of and below the rig, in the centre lane.
-	const FVector Equipment = InRig(RootTransform(Objectives[0]).GetLocation());
-	TestTrue(TEXT("P-22: objective in front"), Equipment.X > 150.f);
-	TestTrue(TEXT("P-22: objective in the centre lane"), FMath::Abs(YawOf(Equipment)) < 10.f);
-	TestTrue(TEXT("P-22: objective below the eye"), RootTransform(Objectives[0]).GetLocation().Z + 100.f < Eye.Z);
-
-	// Three lane entrances, all in front, inside the cannons' +/-65 degree envelope, and well apart.
-	TArray<FVector> Entrances;
-	for (const TObjectPtr<AActor>& Entrance : Directors[0]->Entrances)
+	// "Train movement visible beyond safety barrier": carriages on the far side of the barrier, taller than it,
+	// and the eye can see the upper part of each one over it.
+	const TArray<AStaticMeshActor*> Barrier = Layout.FindMeshes(TEXT("SafetyBarrier_Rail"));
+	const TArray<AStaticMeshActor*> Carriages = Layout.FindMeshes(TEXT("Train_Carriage"));
+	TestEqual(TEXT("One barrier rail"), Barrier.Num(), 1);
+	TestTrue(TEXT("Train carriages present"), Carriages.Num() >= 3);
+	if (Barrier.Num() != 1) return false;
+	const FBox BarrierBox = FArenaLayout::Bounds(Barrier[0]);
+	const float BarrierSide = InRig(BarrierBox.GetCenter()).Y;
+	TestTrue(TEXT("Barrier on the left"), BarrierSide < -500.f);
+	for (const AStaticMeshActor* Carriage : Carriages)
 	{
-		TestNotNull(TEXT("Entrance set"), Entrance.Get());
-		if (Entrance) Entrances.Add(RootTransform(Entrance).GetLocation());
-	}
-	TestEqual(TEXT("Three entrances (duct, blast door, drone shaft)"), Entrances.Num(), 3);
-	TArray<float> Yaws;
-	for (int32 i = 0; i < Entrances.Num(); ++i)
-	{
-		const FVector Local = InRig(Entrances[i]);
-		const float Yaw = YawOf(Local);
-		Yaws.Add(Yaw);
-		TestTrue(FString::Printf(TEXT("Entrance %d is in front (nothing essential behind)"), i), Local.X > 500.f);
-		TestTrue(FString::Printf(TEXT("Entrance %d inside the aiming envelope (yaw %.0f)"), i, Yaw), FMath::Abs(Yaw) <= 60.f);
-		TestTrue(FString::Printf(TEXT("Entrance %d within 25 m"), i), Local.Size2D() < 2500.f);
-	}
-	if (Yaws.Num() == 3)
-	{
-		Yaws.Sort();
-		TestTrue(TEXT("Lanes separated for independent aiming (25 degrees or more)"), Yaws[1] - Yaws[0] >= 25.f && Yaws[2] - Yaws[1] >= 25.f);
-		TestTrue(TEXT("Left, centre and right"), Yaws[0] < -20.f && FMath::Abs(Yaws[1]) < 10.f && Yaws[2] > 20.f);
+		const FBox Box = FArenaLayout::Bounds(Carriage);
+		const FVector Local = InRig(Box.GetCenter());
+		TestTrue(FString::Printf(TEXT("%s beyond the barrier"), *Carriage->GetName()), Local.Y < BarrierSide);
+		TestTrue(FString::Printf(TEXT("%s in front"), *Carriage->GetName()), Local.X > 0.f);
+		TestTrue(FString::Printf(TEXT("%s taller than the barrier"), *Carriage->GetName()), Box.Max.Z > BarrierBox.Max.Z + 100.f);
+		const FVector Upper(Box.GetCenter().X, Box.GetCenter().Y, Box.Max.Z - 40.f);
+		const FString Blocker = Layout.FirstBlocker(Upper, Carriage);
+		TestTrue(FString::Printf(TEXT("%s visible from the seat (blocked by '%s')"), *Carriage->GetName(), *Blocker), Blocker.IsEmpty());
 	}
 
-	// Readable entrances: a clear line from the eye to each one (1 m above it) and to the objective.
-	TArray<FVector> Targets;
-	for (const FVector& E : Entrances) Targets.Add(E + FVector(0.f, 0.f, 100.f));
-	Targets.Add(RootTransform(Objectives[0]).GetLocation() + FVector(0.f, 0.f, 100.f));
-	for (int32 i = 0; i < Targets.Num(); ++i)
+	// The Conductor hangs in the relay shaft, straight ahead and visible.
+	const TArray<AStaticMeshActor*> Conductor = Layout.FindMeshes(TEXT("Conductor_Silhouette"));
+	TestEqual(TEXT("Conductor silhouette present"), Conductor.Num(), 1);
+	if (Conductor.Num() == 1)
 	{
-		FString Blocker;
-		for (const AStaticMeshActor* Mesh : Meshes)
-		{
-			if (SegmentHitsMesh(Mesh, Eye, Targets[i])) { Blocker = Mesh->GetName(); break; }
-		}
-		TestTrue(FString::Printf(TEXT("Clear sight line to target %d (blocked by '%s')"), i, *Blocker), Blocker.IsEmpty());
+		const FBox Box = FArenaLayout::Bounds(Conductor[0]);
+		TestTrue(TEXT("Conductor in the centre lane"), FMath::Abs(InRig(Box.GetCenter()).Y) < 200.f);
+		const FString Blocker = Layout.FirstBlocker(Box.GetCenter(), Conductor[0]);
+		TestTrue(FString::Printf(TEXT("Conductor visible from the seat (blocked by '%s')"), *Blocker), Blocker.IsEmpty());
 	}
+
+	// The campaign plays this map as Level 2.
+	TestEqual(TEXT("Level 2 is the greybox map"), GetDefault<UETMCampaignFlow>()->LevelMaps[1], FString(TEXT("/Game/ETM/Maps/L2_Junction")));
 	return true;
 }
 
