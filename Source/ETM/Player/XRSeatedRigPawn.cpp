@@ -11,6 +11,7 @@
 #include "Weapons/Feedback/CannonFeedbackComponent.h"
 #include "Weapons/MissileLockComponent.h"
 #include "Weapons/MissilePodComponent.h"
+#include "UI/MissileHudComponent.h"
 #include "UI/HUDPresenterComponent.h"
 #include "Save/ETMSaveStore.h"
 #include "Combat/DefenseComponent.h"
@@ -81,6 +82,8 @@ AXRSeatedRigPawn::AXRSeatedRigPawn()
 	RightMissilePod = CreateDefaultSubobject<UMissilePodComponent>(TEXT("RightMissilePod"));
 	RightMissilePod->SetCannon(RightCannon);
 	RightMissilePod->SetLock(RightMissileLock);
+	MissileHud = CreateDefaultSubobject<UMissileHudComponent>(TEXT("MissileHud"));
+	MissileHud->SetupAttachment(RootComponent);
 
 	HUD = CreateDefaultSubobject<UHUDPresenterComponent>(TEXT("HUD"));
 	HUD->SetupAttachment(RootComponent);
@@ -146,6 +149,12 @@ void AXRSeatedRigPawn::SetTrigger(bool bLeft, bool bHeld)
 void AXRSeatedRigPawn::SetVent(bool bLeft, bool bHeld)
 {
 	if (UCannonComponent* C = bLeft ? LeftCannon.Get() : RightCannon.Get()) C->SetVentHeld(bHeld);
+}
+
+bool AXRSeatedRigPawn::FireMissile(bool bLeft)
+{
+	UMissilePodComponent* Pod = bLeft ? LeftMissilePod : RightMissilePod;
+	return Pod && Pod->Fire() != nullptr;
 }
 
 bool AXRSeatedRigPawn::ActivateBrace()

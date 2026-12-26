@@ -107,7 +107,8 @@ bool FETMRouterGripSchemeTest::RunTest(const FString&)
 	TestFalse(TEXT("Stick click is unassigned in the grip scheme"), Router.Step(Raw, Frame72).bBracePressed);
 	Raw.bLeftStickClick = false;
 
-	// B confirms, menu pauses, each once per press.
+	// With an objective prompt shown, B confirms; menu pauses; each once per press.
+	Router.SetPromptActive(true);
 	Raw.bRightSecondary = true;
 	Raw.bMenu = true;
 	C = Router.Step(Raw, Frame72);
@@ -338,6 +339,67 @@ bool FETMRouterPausedTest::RunTest(const FString&)
 	Raw.LeftGrip = 1.f;
 	TestFalse(TEXT("Vent needs the full hold again after a pause"), Router.Step(Raw, Frame72).bVentLeft);
 	TestTrue(TEXT("Vent opens after the hold"), Hold(Router, Raw, 0.15f).bVentLeft);
+	return true;
+}
+
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMRouterMissileButtonsTest, "ETM.Input.Router.MissileButtons", ETMInputTestFlags)
+bool FETMRouterMissileButtonsTest::RunTest(const FString&)
+{
+	for (const ERigControlScheme Scheme : { ERigControlScheme::GripVent, ERigControlScheme::ButtonVent })
+	{
+		const FString Name = Scheme == ERigControlScheme::GripVent ? TEXT("grip scheme") : TEXT("button scheme");
+		ETMInput::FRouter Router;
+		Router.SetScheme(Scheme);
+		ETMInput::FRawInput Raw;
+		Router.Step(Raw, Frame72);
+
+		// B fires the right pod, Y the left, once per press; they never confirm without a prompt.
+		Raw.bRightSecondary = true;
+		ETMInput::FCommands C = Router.Step(Raw, Frame72);
+		TestTrue(TEXT("B fires the right pod, ") + Name, C.bMissileRightPressed);
+		TestFalse(TEXT("B does not fire the left pod, ") + Name, C.bMissileLeftPressed);
+		TestFalse(TEXT("No confirm without a prompt, ") + Name, C.bConfirmPressed);
+		TestFalse(TEXT("Holding B does not repeat, ") + Name, Router.Step(Raw, Frame72).bMissileRightPressed);
+		Raw.bRightSecondary = false;
+		Router.Step(Raw, Frame72);
+		Raw.bLeftSecondary = true;
+		C = Router.Step(Raw, Frame72);
+		TestTrue(TEXT("Y fires the left pod, ") + Name, C.bMissileLeftPressed && !C.bMissileRightPressed);
+		TestFalse(TEXT("Y neither vents nor braces, ") + Name, C.bVentLeft || C.bBracePressed);
+		Raw.bLeftSecondary = false;
+		Router.Step(Raw, Frame72);
+		// Both at once fire both.
+		Raw.bLeftSecondary = Raw.bRightSecondary = true;
+		C = Router.Step(Raw, Frame72);
+		TestTrue(TEXT("B and Y together fire both pods, ") + Name, C.bMissileLeftPressed && C.bMissileRightPressed);
+		Raw.bLeftSecondary = Raw.bRightSecondary = false;
+		Router.Step(Raw, Frame72);
+
+		// While a prompt is shown, B/Y confirm and fire nothing.
+		Router.SetPromptActive(true);
+		Raw.bRightSecondary = true;
+		C = Router.Step(Raw, Frame72);
+		TestTrue(TEXT("B confirms while a prompt is shown, ") + Name, C.bConfirmPressed);
+		TestFalse(TEXT("No missile while a prompt is shown, ") + Name, C.bMissileRightPressed || C.bMissileLeftPressed);
+		// The prompt closes while B is still held: that press does not then fire a missile.
+		Router.SetPromptActive(false);
+		TestFalse(TEXT("A press held through the prompt closing fires nothing, ") + Name, Router.Step(Raw, Frame72).bMissileRightPressed);
+		Raw.bRightSecondary = false;
+		Router.Step(Raw, Frame72);
+		Raw.bRightSecondary = true;
+		TestTrue(TEXT("The next press fires again, ") + Name, Router.Step(Raw, Frame72).bMissileRightPressed);
+		Raw.bRightSecondary = false;
+		Router.Step(Raw, Frame72);
+
+		// Paused: B/Y drive the pause panel only; a button held through resume fires nothing.
+		Router.BeginPause();
+		bool bMenu = false;
+		Raw.bRightSecondary = true;
+		Router.StepPaused(Raw, bMenu);
+		Router.StepPaused(Raw, bMenu);
+		TestFalse(TEXT("B held through resume fires nothing, ") + Name, Router.Step(Raw, Frame72).bMissileRightPressed);
+	}
 	return true;
 }
 

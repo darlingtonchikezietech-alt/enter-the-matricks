@@ -17,6 +17,7 @@ class UCannonComponent;
 class UCannonFeedbackComponent;
 class UMissileLockComponent;
 class UMissilePodComponent;
+class UMissileHudComponent;
 class UHUDPresenterComponent;
 class UDefenseComponent;
 class UIntegrityComponent;
@@ -35,6 +36,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ETM|Rig") void SetTrigger(bool bLeft, bool bHeld);
 	UFUNCTION(BlueprintCallable, Category = "ETM|Rig") void SetVent(bool bLeft, bool bHeld);
 	UFUNCTION(BlueprintCallable, Category = "ETM|Rig") bool ActivateBrace();
+	/** Fires one missile from that arm's pod (P-35). False when the pod is empty. */
+	UFUNCTION(BlueprintCallable, Category = "ETM|Rig") bool FireMissile(bool bLeft);
 
 	/**
 	 * Seated recenter (pause menu): places the player's head at the seat design eye point, facing rig forward.
@@ -87,6 +90,8 @@ public:
 	/** Each arm's guided missile pod: 2 missiles, one reloaded every 7 s, homing on that arm's lock (P-35). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UMissilePodComponent> LeftMissilePod;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UMissilePodComponent> RightMissilePod;
+	/** Missile count on each housing and the lock reticle on the target (T-0063). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UMissileHudComponent> MissileHud;
 	/** The diegetic HUD on the frame, housings and in the world (bible section 11). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UHUDPresenterComponent> HUD;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Rig") TObjectPtr<UDefenseComponent> Defense;
