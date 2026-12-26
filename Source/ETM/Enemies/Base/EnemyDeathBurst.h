@@ -19,8 +19,11 @@ class ETM_API AEnemyDeathBurst : public AActor
 public:
 	AEnemyDeathBurst();
 
-	/** Spawns a burst Size cm across (about the size of the enemy) at Location. */
-	static AEnemyDeathBurst* SpawnBurst(UWorld* World, const FVector& Location, float Size, const FLinearColor& Color);
+	/**
+	 * Spawns a burst Size cm across (about the size of the enemy) at Location, never larger than MaxSize.
+	 * TimeScale above 1 plays it that much slower, for big blasts (T-0077).
+	 */
+	static AEnemyDeathBurst* SpawnBurst(UWorld* World, const FVector& Location, float Size, const FLinearColor& Color, float TimeScale = 1.f, float MaxSize = 400.f);
 
 	virtual void Tick(float DeltaSeconds) override;
 	/** Advances the animation; Tick calls it, tests may too. */
@@ -37,7 +40,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Enemy") float FlashFadeSeconds = 0.25f;
 
 private:
-	void Setup(float InSize, const FLinearColor& Color);
+	void Setup(float InSize, const FLinearColor& Color, float MaxSize);
 
 	struct FPiece
 	{
@@ -52,4 +55,5 @@ private:
 	TArray<FPiece> Debris;
 	float Size = 100.f;
 	float Age = 0.f;
+	float Slowdown = 1.f;
 };

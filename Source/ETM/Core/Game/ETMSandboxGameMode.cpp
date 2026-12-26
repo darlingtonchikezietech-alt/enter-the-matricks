@@ -1,5 +1,6 @@
 #include "Core/Game/ETMSandboxGameMode.h"
 #include "Bosses/Gatebreaker/Gatebreaker.h"
+#include "Bosses/Gatebreaker/GatebreakerEffectsComponent.h"
 #include "Core/Flow/CampaignFlow.h"
 #include "Core/Flow/CampaignFlowSubsystem.h"
 #include "Core/Flow/ETMMenuPanel.h"
@@ -509,8 +510,19 @@ void AETMSandboxGameMode::HandleStageChanged(EETMFlowStage NewStage, int32 Level
 	// Stages shown in place, in the world that just finished a level.
 	if (NewStage == EETMFlowStage::LevelResults || NewStage == EETMFlowStage::Ending || NewStage == EETMFlowStage::CampaignResults)
 	{
+		// A boss that just fell explodes first: the panel stands right in front of the player and would hide it.
+		if (NewStage == EETMFlowStage::LevelResults && Boss && Boss->GetState() == EEnemyState::Dying)
+		{
+			GetWorldTimerManager().SetTimer(PanelTimer, this, &AETMSandboxGameMode::ShowDelayedPanel, Boss->Effects->GetDeathShowSeconds(), false);
+			return;
+		}
 		ShowPanel(NewStage);
 	}
+}
+
+void AETMSandboxGameMode::ShowDelayedPanel()
+{
+	if (Flow && Flow->GetStage() == EETMFlowStage::LevelResults) ShowPanel(EETMFlowStage::LevelResults);
 }
 
 void AETMSandboxGameMode::HandleEncounterComplete()

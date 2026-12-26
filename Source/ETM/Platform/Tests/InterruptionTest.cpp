@@ -239,10 +239,11 @@ bool FETMPausePanelTest::RunTest(const FString&)
 	TestEqual(TEXT("Countdown on the panel"), Panel->GetTitleString(), FString(TEXT("RESUMING IN 3")));
 	W.Tick(1.2f);
 	TestEqual(TEXT("Countdown ticks down"), Panel->GetTitleString(), FString(TEXT("RESUMING IN 2")));
+	const TWeakObjectPtr<AETMMenuPanel> OldPanel = Panel; // may be garbage collected once destroyed
 	W.Tick(2.f);
 	TestEqual(TEXT("Running after the countdown"), P->GetPlayState(), EETMPlayState::Running);
 	TestNull(TEXT("Panel gone"), P->GetPausePanel());
-	TestFalse(TEXT("Panel actor destroyed"), IsValid(Panel));
+	TestFalse(TEXT("Panel actor destroyed"), OldPanel.IsValid());
 	return true;
 }
 

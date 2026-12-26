@@ -349,6 +349,9 @@ bool FETMLevel1BossTest::RunTest(const FString&)
 	for (float T = 0.f; T < 1.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
 	TestEqual(TEXT("The boss's death completes Level 1"), Flow->GetStage(), EETMFlowStage::LevelResults);
 	TestEqual(TEXT("No adds left behind the results"), Director->GetLiveCount(), 0);
+	TestNull(TEXT("The results wait for the boss to explode"), Mode->GetPanel());
+	for (float T = 0.f; T < 3.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestNotNull(TEXT("Then the results appear"), Mode->GetPanel());
 	Wrapper.DestroyTestWorld(false);
 	return true;
 }

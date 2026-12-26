@@ -119,6 +119,8 @@ private:
 	UFUNCTION() void HandleStageChanged(EETMFlowStage NewStage, int32 LevelIndex);
 	UFUNCTION() void HandlePanelButton(FName ButtonId);
 	void DoRetry();
+	/** Shows the results once the boss's last explosion has played (T-0077). */
+	void ShowDelayedPanel();
 
 	UPROPERTY(Transient) TObjectPtr<UETMCampaignFlow> Flow;
 	UPROPERTY(Transient) TObjectPtr<AEncounterDirector> Director;
@@ -128,6 +130,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<AETMMenuPanel> Panel;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> SandboxActors;
 	FTimerHandle RetryTimer;
+	FTimerHandle PanelTimer;
 	FTransform RigMount = FTransform::Identity;
 	bool bBuilt = false;
 	bool bArena = false;

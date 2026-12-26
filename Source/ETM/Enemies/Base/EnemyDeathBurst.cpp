@@ -44,20 +44,24 @@ AEnemyDeathBurst::AEnemyDeathBurst()
 	GBurstMaterial = Emissive.Get();
 }
 
-AEnemyDeathBurst* AEnemyDeathBurst::SpawnBurst(UWorld* World, const FVector& Location, float Size, const FLinearColor& Color)
+AEnemyDeathBurst* AEnemyDeathBurst::SpawnBurst(UWorld* World, const FVector& Location, float Size, const FLinearColor& Color, float TimeScale, float MaxSize)
 {
 	if (!World) return nullptr;
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Params.ObjectFlags |= RF_Transient;
 	AEnemyDeathBurst* Burst = World->SpawnActor<AEnemyDeathBurst>(Location, FRotator::ZeroRotator, Params);
-	if (Burst) Burst->Setup(Size, Color);
+	if (Burst)
+	{
+		Burst->Slowdown = FMath::Max(0.1f, TimeScale);
+		Burst->Setup(Size, Color, MaxSize);
+	}
 	return Burst;
 }
 
-void AEnemyDeathBurst::Setup(float InSize, const FLinearColor& Color)
+void AEnemyDeathBurst::Setup(float InSize, const FLinearColor& Color, float MaxSize)
 {
-	Size = FMath::Clamp(InSize, 40.f, 400.f);
+	Size = FMath::Clamp(InSize, 40.f, FMath::Max(40.f, MaxSize));
 	if (GBurstMaterial)
 	{
 		Material = UMaterialInstanceDynamic::Create(GBurstMaterial, this);
@@ -74,7 +78,7 @@ void AEnemyDeathBurst::Setup(float InSize, const FLinearColor& Color)
 		Piece.Mesh = MakePiece(this, GBurstCube, Material);
 		const float Yaw = 360.f * i / DebrisPieces + Random.FRandRange(-20.f, 20.f);
 		const FVector Out = FRotator(Random.FRandRange(10.f, 50.f), Yaw, 0.f).Vector();
-		Piece.Velocity = Out * Random.FRandRange(350.f, 650.f) * (Size / 100.f);
+		Piece.Velocity = Out * Random.FRandRange(350.f, 650.f) * (FMath::Min(Size, 400.f) / 100.f); // capped, so a huge blast never throws debris at the player
 		Piece.Spin = FRotator(Random.FRandRange(-720.f, 720.f), Random.FRandRange(-720.f, 720.f), 0.f);
 		Piece.Scale = 0.12f * Size / 100.f;
 		Piece.Mesh->SetRelativeScale3D(FVector(Piece.Scale));
@@ -89,6 +93,7 @@ bool AEnemyDeathBurst::IsFlashVisible() const
 
 void AEnemyDeathBurst::AdvanceBurst(float DeltaSeconds)
 {
+	DeltaSeconds /= Slowdown;
 	Age += DeltaSeconds;
 
 	// Flash: swell to the enemy's size, then collapse.

@@ -5,6 +5,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Bosses/Gatebreaker/Gatebreaker.h"
+#include "Bosses/Gatebreaker/GatebreakerEffectsComponent.h"
 #include "Encounters/EncounterDirector.h"
 #include "Objectives/MissionObjective.h"
 #include "Objectives/MissionStateSubsystem.h"
@@ -242,6 +243,76 @@ bool FETMGatebreakerMissileTest::RunTest(const FString&)
 	const float Shut = W.Boss->GetCoreHealth();
 	FireLocked(1.f);
 	TestEqual(TEXT("A shut core takes nothing"), W.Boss->GetCoreHealth(), Shut);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMGatebreakerEffectsTest, "ETM.Bosses.Gatebreaker.AttacksAndDeathAreSeen", ETMBossTestFlags)
+bool FETMGatebreakerEffectsTest::RunTest(const FString&)
+{
+	// T-0077: the player sees every attack coming, it arrives as its damage lands, and the boss blows up.
+	FTestWorld W;
+	W.Rig->MaxIntegrity = 10000.f;
+	W.Rig->ResetToMax();
+	W.Activate();
+	UGatebreakerEffectsComponent* Fx = W.Boss->Effects;
+	TestTrue(TEXT("Nothing shown between attacks"), !Fx->IsChargeVisible() && !Fx->IsProjectileVisible() && Fx->GetWarningText().IsEmpty());
+
+	const auto WaitFor = [&W](EGatebreakerAttack Attack) { return W.RunUntil([&W, Attack] { return W.Boss->GetCurrentAttack() == Attack; }, 30.f); };
+	const auto Distance = [&W, Fx] { return FVector::Dist2D(Fx->GetProjectileLocation(), W.RigActor->GetActorLocation()); };
+
+	// Furnace: warning and glow, then a fireball that closes in and arrives with the damage.
+	TestTrue(TEXT("Furnace starts"), WaitFor(EGatebreakerAttack::Furnace));
+	W.Run(0.5f);
+	TestEqual(TEXT("Furnace is named"), Fx->GetWarningText(), FString(TEXT("! FURNACE BLAST !")));
+	TestTrue(TEXT("Charge glows, nothing flies yet"), Fx->IsChargeVisible() && !Fx->IsProjectileVisible());
+	const float Before = W.Rig->GetCurrent();
+	TestTrue(TEXT("Fireball leaves"), W.RunUntil([Fx] { return Fx->IsProjectileVisible(); }, 2.f));
+	const float Far = Distance();
+	W.Run(0.4f);
+	TestTrue(FString::Printf(TEXT("Fireball closes in (%.0f -> %.0f cm)"), Far, Distance()), Distance() < Far * 0.6f);
+	TestEqual(TEXT("No damage before it arrives"), W.Rig->GetCurrent(), Before);
+	const float CloseBy = Distance();
+	W.Run(0.25f);
+	TestTrue(TEXT("Damage lands with the impact"), W.Rig->GetCurrent() < Before && Fx->GetImpactsShown() == 1);
+	TestTrue(TEXT("It was near the player by then, but never on their face"), CloseBy < 1500.f && CloseBy > 250.f);
+	TestTrue(TEXT("Cleared after the impact"), !Fx->IsProjectileVisible() && Fx->GetWarningText().IsEmpty());
+
+	// Interrupted while the fireball is in the air: it bursts there and never arrives.
+	W.BreakNodes();
+	W.RunUntil([&W] { return W.Boss->GetCurrentAttack() == EGatebreakerAttack::None; }, 5.f);
+	TestTrue(TEXT("Next furnace"), WaitFor(EGatebreakerAttack::Furnace));
+	const int32 Impacts = Fx->GetImpactsShown();
+	const float BeforeInterrupt = W.Rig->GetCurrent();
+	W.RunUntil([Fx] { return Fx->IsProjectileVisible(); }, 2.f);
+	for (int32 Shot = 0; Shot < 3; ++Shot) W.Shoot(W.Boss->Chamber, WeakPointShot);
+	TestFalse(TEXT("Interrupting removes the fireball"), Fx->IsProjectileVisible());
+	W.Run(1.f);
+	TestTrue(TEXT("No impact and no damage"), Fx->GetImpactsShown() == Impacts && W.Rig->GetCurrent() == BeforeInterrupt);
+
+	// Artillery: the shell flies a high arc.
+	W.Shoot(W.Boss->Core, 4600.f);
+	TestTrue(TEXT("Artillery starts"), WaitFor(EGatebreakerAttack::Artillery));
+	W.Run(0.3f);
+	TestEqual(TEXT("Artillery is named"), Fx->GetWarningText(), FString(TEXT("! ARTILLERY !")));
+	TestTrue(TEXT("Shell leaves"), W.RunUntil([Fx] { return Fx->IsProjectileVisible(); }, 2.f));
+	const double LaunchZ = Fx->GetProjectileLocation().Z;
+	W.Run(0.35f);
+	TestTrue(TEXT("Shell climbs"), Fx->GetProjectileLocation().Z > LaunchZ + 50.0);
+	W.Run(0.7f);
+	TestEqual(TEXT("Shell lands"), Fx->GetImpactsShown(), Impacts + 1);
+
+	// Death: blasts over a visible hull, then the last one takes it. A retry brings him back whole.
+	TestTrue(TEXT("Core opens"), W.RunUntil([&W] { return W.Boss->IsTargetExposed(AGatebreaker::CorePart); }, 20.f));
+	W.Shoot(W.Boss->Core, 6500.f);
+	W.Run(1.f);
+	TestTrue(TEXT("Blasts run over the hull"), Fx->GetDeathBlasts() == 3 && !W.Boss->IsHidden());
+	W.Run(1.6f);
+	TestTrue(TEXT("The last blast takes it away"), Fx->GetDeathBlasts() == 7 && W.Boss->IsHidden());
+	TestTrue(TEXT("The show ends before he is parked"), Fx->GetDeathShowSeconds() < W.Boss->DeathDuration);
+	W.Run(2.f);
+	W.Boss->Activate(FTransform(FRotator(0.f, 180.f, 0.f), FVector(3000.f, 0.f, 0.f)));
+	W.Run(0.1f);
+	TestTrue(TEXT("Back in one piece"), !W.Boss->IsHidden() && W.Boss->GetActorLocation().Equals(FVector(3000.f, 0.f, 0.f), 1.f));
 	return true;
 }
 

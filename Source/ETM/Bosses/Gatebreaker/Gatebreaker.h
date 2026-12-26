@@ -19,6 +19,7 @@
 
 class AEncounterDirector;
 class UAudioComponent;
+class UGatebreakerEffectsComponent;
 class USoundBase;
 class UStaticMeshComponent;
 
@@ -121,6 +122,8 @@ public:
 	/** Raises during the artillery warning: the shape cue for the phase-3 attack. */
 	UPROPERTY(VisibleAnywhere, Category = "ETM|Gatebreaker") TObjectPtr<USceneComponent> ArtilleryPivot;
 	UPROPERTY(VisibleAnywhere, Category = "ETM|Gatebreaker") TObjectPtr<UAudioComponent> ChargeAudio;
+	/** Everything the player sees and hears of the attacks and the death (T-0077). */
+	UPROPERTY(VisibleAnywhere, Category = "ETM|Gatebreaker") TObjectPtr<UGatebreakerEffectsComponent> Effects;
 
 protected:
 	virtual void BeginPlay() override;

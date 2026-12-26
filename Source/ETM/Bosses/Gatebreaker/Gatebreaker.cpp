@@ -1,4 +1,5 @@
 #include "Bosses/Gatebreaker/Gatebreaker.h"
+#include "Bosses/Gatebreaker/GatebreakerEffectsComponent.h"
 #include "Enemies/Archetypes/EnemyPlaceholderMesh.h"
 #include "Encounters/EncounterDirector.h"
 #include "Weapons/CannonComponent.h"
@@ -84,6 +85,9 @@ AGatebreaker::AGatebreaker()
 	ChargeAudio = CreateDefaultSubobject<UAudioComponent>(TEXT("ChargeAudio"));
 	ChargeAudio->SetupAttachment(SceneRoot);
 	ChargeAudio->bAutoActivate = false;
+
+	Effects = CreateDefaultSubobject<UGatebreakerEffectsComponent>(TEXT("Effects"));
+	Effects->SetupAttachment(SceneRoot);
 }
 
 void AGatebreaker::BeginPlay()
@@ -125,12 +129,14 @@ void AGatebreaker::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateBehavior(DeltaSeconds);
+	Effects->Advance(DeltaSeconds);
 }
 
 void AGatebreaker::SimulateStep(float DeltaSeconds)
 {
 	AdvanceState(DeltaSeconds);
 	UpdateBehavior(DeltaSeconds);
+	Effects->Advance(DeltaSeconds);
 }
 
 AActor* AGatebreaker::ResolveTarget()
@@ -300,6 +306,7 @@ void AGatebreaker::HandleStateChanged(EEnemyState NewState, EEnemyState OldState
 	switch (NewState)
 	{
 	case EEnemyState::Spawning:
+		Effects->Reset();
 		CloseEverything();
 		Exposed.Reset();
 		CurrentAttack = EGatebreakerAttack::None;
@@ -328,10 +335,12 @@ void AGatebreaker::HandleStateChanged(EEnemyState NewState, EEnemyState OldState
 		CloseEverything();
 		CurrentAttack = EGatebreakerAttack::None;
 		SetBossPhase(EGatebreakerPhase::Destroyed);
+		Effects->BeginDeath();
 		if (Director) Director->CompletePhase(); // boss completion is gameplay-driven (bible section 8)
 		break;
 
 	case EEnemyState::Inactive:
+		Effects->Reset();
 		CloseEverything();
 		CurrentAttack = EGatebreakerAttack::None;
 		BossPhase = EGatebreakerPhase::Dormant;
@@ -373,6 +382,7 @@ void AGatebreaker::StartAttack()
 
 void AGatebreaker::ResolveAttack(AActor* AttackTarget, float Damage)
 {
+	Effects->HandleImpact(CurrentAttack);
 	Super::ResolveAttack(AttackTarget, Damage);
 	if (CurrentAttack == EGatebreakerAttack::Furnace)
 	{
@@ -387,6 +397,7 @@ void AGatebreaker::ResolveAttack(AActor* AttackTarget, float Damage)
 
 void AGatebreaker::EndFurnace(bool bInterrupted)
 {
+	if (bInterrupted) Effects->HandleInterrupted();
 	CurrentAttack = EGatebreakerAttack::None;
 	SetExposed(ChamberPart, false);
 	if (BossPhase == EGatebreakerPhase::Breach || BossPhase == EGatebreakerPhase::Collapse)
@@ -460,7 +471,9 @@ void AGatebreaker::UpdateBehavior(float DeltaSeconds)
 	{
 		if (CurrentAttack == EGatebreakerAttack::Artillery && ArtilleryPivot && ArtilleryTelegraphSeconds > 0.f)
 		{
-			const float Progress = FMath::Clamp(1.f - GetAttackTimeRemaining() / ArtilleryTelegraphSeconds, 0.f, 1.f);
+			// Fully raised by the time the shell leaves it.
+			const float RaiseSeconds = FMath::Max(0.01f, ArtilleryTelegraphSeconds - Effects->ArtilleryFlightSeconds);
+			const float Progress = FMath::Clamp((ArtilleryTelegraphSeconds - GetAttackTimeRemaining()) / RaiseSeconds, 0.f, 1.f);
 			ArtilleryPivot->SetRelativeRotation(FRotator(55.f * Progress, 0.f, 0.f)); // barrel rises: shape cue
 		}
 		return;
