@@ -35,3 +35,16 @@ struct FRigVentStats
 	float GetSuspectVentsPerMinute() const { return PlaySeconds > 0.f ? SuspectVents * 60.f / PlaySeconds : 0.f; }
 	float GetSuspectFraction() const { return VentActivations > 0 ? static_cast<float>(SuspectVents) / VentActivations : 0.f; }
 };
+
+/** A pause-panel choice, read from the controller buttons while the world is paused (T-0059). */
+UENUM(BlueprintType)
+enum class ERigPauseMenuAction : uint8
+{
+	None,
+	/** Either trigger. */
+	Resume,
+	/** A or X: seated recenter (bible section 11). */
+	Recenter,
+	/** B or Y: Forward re-anchor (P-11). */
+	ForwardReAnchor,
+};

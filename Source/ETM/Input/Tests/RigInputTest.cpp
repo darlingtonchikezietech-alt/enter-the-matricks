@@ -278,4 +278,67 @@ bool FETMRigControllerTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMRouterPausedTest, "ETM.Input.Router.PausePanelButtons", ETMInputTestFlags)
+bool FETMRouterPausedTest::RunTest(const FString&)
+{
+	// T-0059: while the world is paused the buttons drive the pause panel and nothing reaches the rig.
+	ETMInput::FRouter Router;
+	ETMInput::FRawInput Raw;
+	bool bMenu = false;
+
+	// Firing and venting when the pause starts.
+	Raw.RightTrigger = 1.f;
+	Raw.LeftGrip = 1.f;
+	Hold(Router, Raw, 0.3f);
+	Router.BeginPause();
+	TestEqual(TEXT("A trigger held into the pause does not resume"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::None);
+	Raw.RightTrigger = 0.f;
+	Raw.LeftGrip = 0.f;
+	TestEqual(TEXT("Releasing does nothing"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::None);
+
+	Raw.LeftTrigger = 1.f;
+	TestEqual(TEXT("Trigger resumes"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::Resume);
+	TestEqual(TEXT("Once per pull"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::None);
+	Raw.LeftTrigger = 0.f;
+	Router.StepPaused(Raw, bMenu);
+
+	Raw.bRightPrimary = true;
+	TestEqual(TEXT("A recenters"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::Recenter);
+	Raw.bRightPrimary = false;
+	Router.StepPaused(Raw, bMenu);
+	Raw.bLeftPrimary = true;
+	TestEqual(TEXT("X recenters"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::Recenter);
+	Raw.bLeftPrimary = false;
+	Router.StepPaused(Raw, bMenu);
+	Raw.bLeftSecondary = true;
+	TestEqual(TEXT("Y re-anchors forward"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::ForwardReAnchor);
+	Raw.bLeftSecondary = false;
+	Router.StepPaused(Raw, bMenu);
+	Raw.bRightSecondary = true;
+	TestEqual(TEXT("B re-anchors forward"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::ForwardReAnchor);
+	Raw.bRightSecondary = false;
+	Router.StepPaused(Raw, bMenu);
+
+	Raw.bMenu = true;
+	Router.StepPaused(Raw, bMenu);
+	TestTrue(TEXT("Menu still reported while paused"), bMenu);
+	Router.StepPaused(Raw, bMenu);
+	TestFalse(TEXT("Menu once per press"), bMenu);
+	Raw.bMenu = false;
+
+	// A held through to the resume: no brace on the first running frame.
+	Raw.bRightPrimary = true;
+	Router.StepPaused(Raw, bMenu);
+	ETMInput::FCommands C = Router.Step(Raw, Frame72);
+	TestFalse(TEXT("A held through the pause does not brace on resume"), C.bBracePressed);
+	TestFalse(TEXT("Vents closed by the pause"), C.bVentLeft);
+	Raw.bRightPrimary = false;
+
+	// The grip gate starts over after a pause: 100 ms above the threshold again.
+	Raw.LeftGrip = 1.f;
+	TestFalse(TEXT("Vent needs the full hold again after a pause"), Router.Step(Raw, Frame72).bVentLeft);
+	TestTrue(TEXT("Vent opens after the hold"), Hold(Router, Raw, 0.15f).bVentLeft);
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

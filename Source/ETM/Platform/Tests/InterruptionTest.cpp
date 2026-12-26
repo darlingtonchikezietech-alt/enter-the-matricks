@@ -6,6 +6,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Platform/InterruptionSubsystem.h"
+#include "Core/Flow/ETMMenuPanel.h"
+#include "Input/RigPlayerController.h"
 #include "Combat/DefenseComponent.h"
 #include "Combat/IntegrityComponent.h"
 #include "Encounters/EncounterDirector.h"
@@ -187,6 +189,60 @@ bool FETMPauseTrackingTest::RunTest(const FString&)
 	W.Tick(3.1f);
 	TestFalse(TEXT("No recenter during play"), P->RequestRecenter());
 	TestFalse(TEXT("No re-anchor during play"), P->RequestForwardReAnchor());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMPausePanelTest, "ETM.Platform.Interruptions.PausePanel", ETMPauseTestFlags)
+bool FETMPausePanelTest::RunTest(const FString&)
+{
+	// T-0059: the menu button shows a panel instead of a silent freeze, and its buttons work while paused.
+	FTestWorld W;
+	UETMInterruptionSubsystem* P = W.Pause;
+	ARigPlayerController* PC = W.World->SpawnActor<ARigPlayerController>();
+	W.Tick(0.6f); // the subsystem finds the controller and binds its buttons
+	TestNull(TEXT("No panel during play"), P->GetPausePanel());
+
+	ETMInput::FRawInput Raw;
+	Raw.bMenu = true;
+	PC->ProcessRawInput(Raw, Frame72);
+	Raw.bMenu = false;
+	PC->ProcessRawInput(Raw, Frame72);
+	TestTrue(TEXT("Menu button pauses"), P->HasReason(EETMPauseReason::Menu) && W.World->IsPaused());
+	AETMMenuPanel* Panel = P->GetPausePanel();
+	TestNotNull(TEXT("Pause panel shown"), Panel);
+	if (!Panel) return false;
+	TestEqual(TEXT("Panel title"), Panel->GetTitleString(), FString(TEXT("PAUSED")));
+	TestTrue(TEXT("Panel lists Resume, Recenter, Forward re-anchor"),
+		Panel->GetBodyString().Contains(TEXT("Resume")) && Panel->GetBodyString().Contains(TEXT("Recenter")) && Panel->GetBodyString().Contains(TEXT("Forward re-anchor")));
+	TestTrue(TEXT("Panel has no shootable buttons"), Panel->GetButtonIds().Num() == 0);
+
+	// A: recenter. No headset in the test, so the panel says why it could not.
+	Raw.bRightPrimary = true;
+	PC->ProcessRawInput(Raw, Frame72);
+	Raw.bRightPrimary = false;
+	PC->ProcessRawInput(Raw, Frame72);
+	TestTrue(TEXT("Recenter result shown on the panel"), Panel->GetBodyString().Contains(TEXT("Recenter needs the headset on")));
+	TestTrue(TEXT("Still paused after recenter"), P->HasReason(EETMPauseReason::Menu));
+
+	// A controller loss on top: the panel names it; the trigger only clears the menu part.
+	P->AddReason(EETMPauseReason::TrackingLost);
+	TestEqual(TEXT("Panel names a lost controller"), Panel->GetTitleString(), FString(TEXT("CONTROLLER LOST")));
+	P->RemoveReason(EETMPauseReason::TrackingLost);
+	TestEqual(TEXT("Back to the menu pause"), Panel->GetTitleString(), FString(TEXT("PAUSED")));
+
+	// Trigger: resume, through the countdown shown on the same panel.
+	Raw.LeftTrigger = 1.f;
+	PC->ProcessRawInput(Raw, Frame72);
+	Raw.LeftTrigger = 0.f;
+	PC->ProcessRawInput(Raw, Frame72);
+	TestEqual(TEXT("Trigger starts the countdown"), P->GetPlayState(), EETMPlayState::Countdown);
+	TestEqual(TEXT("Countdown on the panel"), Panel->GetTitleString(), FString(TEXT("RESUMING IN 3")));
+	W.Tick(1.2f);
+	TestEqual(TEXT("Countdown ticks down"), Panel->GetTitleString(), FString(TEXT("RESUMING IN 2")));
+	W.Tick(2.f);
+	TestEqual(TEXT("Running after the countdown"), P->GetPlayState(), EETMPlayState::Running);
+	TestNull(TEXT("Panel gone"), P->GetPausePanel());
+	TestFalse(TEXT("Panel actor destroyed"), IsValid(Panel));
 	return true;
 }
 
