@@ -81,7 +81,7 @@ void UMissileHudComponent::UpdateArm(FArm& Arm, bool bLeft, const FVector& Head)
 	const UMissilePodComponent* Pod = bLeft ? Rig->LeftMissilePod.Get() : Rig->RightMissilePod.Get();
 	const UMissileLockComponent* Lock = bLeft ? Rig->LeftMissileLock.Get() : Rig->RightMissileLock.Get();
 
-	// Pod count, with the countdown to the next missile, or to the whole pod when it is empty.
+	// Pod count, with the countdown until it is full again.
 	if (Pod && Arm.PodText)
 	{
 		// An empty pod says so in words, not only with a zero (T-0064).

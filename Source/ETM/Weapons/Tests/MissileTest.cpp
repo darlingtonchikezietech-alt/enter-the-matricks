@@ -89,25 +89,30 @@ namespace
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMMissileRulesTest, "ETM.Weapons.Missile.Rules", ETMMissileTestFlags)
 bool FETMMissileRulesTest::RunTest(const FString&)
 {
-	// Pod: 5 missiles. Run empty, nothing comes back until all five do, 10 s later (T-0073).
+	// Pod: 5 missiles. Run empty, nothing comes back until all five do, 5 s later (T-0076).
 	ETMMissile::FPod Pod;
 	for (int32 Shot = 1; Shot <= 5; ++Shot) TestTrue(FString::Printf(TEXT("Shot %d of 5 fires"), Shot), Pod.TryFire());
 	TestFalse(TEXT("Empty pod cannot fire"), Pod.TryFire());
-	for (int i = 0; i < 9 * 72; ++i) Pod.Step(MissileFrame);
-	TestEqual(TEXT("Nothing back after 9 s"), Pod.Count, 0);
+	for (int i = 0; i < 9 * 36; ++i) Pod.Step(MissileFrame);
+	TestEqual(TEXT("Nothing back after 4.5 s"), Pod.Count, 0);
 	TestTrue(TEXT("Reload progress shows"), Pod.GetReloadProgress() > 0.8f);
-	for (int i = 0; i < 72 + 2; ++i) Pod.Step(MissileFrame);
-	TestEqual(TEXT("All five back together after 10 s"), Pod.Count, 5);
+	for (int i = 0; i < 36 + 2; ++i) Pod.Step(MissileFrame);
+	TestEqual(TEXT("All five back together after 5 s"), Pod.Count, 5);
 
-	// With some left it tops up one at a time, and the last shot starts the full reload from zero.
+	// With some left the pod is full 4 s after the last shot; every shot restarts the wait (T-0076).
 	Pod.TryFire();
 	Pod.TryFire();
-	for (int i = 0; i < 7 * 72 + 2; ++i) Pod.Step(MissileFrame);
-	TestEqual(TEXT("One of two back after 7 s"), Pod.Count, 4);
-	for (int i = 0; i < 6 * 72; ++i) Pod.Step(MissileFrame);
+	for (int i = 0; i < 3 * 72; ++i) Pod.Step(MissileFrame);
+	Pod.TryFire();
+	for (int i = 0; i < 3 * 72; ++i) Pod.Step(MissileFrame);
+	TestEqual(TEXT("A shot restarts the wait"), Pod.Count, 2);
+	for (int i = 0; i < 72 + 2; ++i) Pod.Step(MissileFrame);
+	TestEqual(TEXT("Full 4 s after the last shot"), Pod.Count, 5);
+	Pod.TryFire();
+	for (int i = 0; i < 3 * 72; ++i) Pod.Step(MissileFrame);
 	while (Pod.TryFire()) {}
-	TestTrue(TEXT("Emptying starts the full reload from zero"), Pod.GetReloadProgress() == 0.f && Pod.GetReloadDuration() == 10.f);
-	for (int i = 0; i < 10 * 72 + 2; ++i) Pod.Step(MissileFrame);
+	TestTrue(TEXT("Emptying starts the full reload from zero"), Pod.GetReloadProgress() == 0.f && Pod.GetReloadDuration() == 5.f);
+	for (int i = 0; i < 5 * 72 + 2; ++i) Pod.Step(MissileFrame);
 	TestEqual(TEXT("Full again"), Pod.Count, 5);
 	for (int i = 0; i < 20 * 72; ++i) Pod.Step(MissileFrame);
 	TestEqual(TEXT("Never overfills"), Pod.Count, 5);
@@ -176,8 +181,8 @@ bool FETMMissileFlightTest::RunTest(const FString&)
 	TestTrue(TEXT("Detonates at 60 m"), Far->HasDetonated() && FMath::IsNearlyEqual(Far->GetDistanceTravelled(), 6000.f, 1.f));
 
 	// 4. Reload runs on the pod's own clock.
-	for (int i = 0; i < 7 * 72 + 2; ++i) Rig.Pod->AdvanceReload(MissileFrame);
-	TestEqual(TEXT("One missile reloaded after 7 s"), Rig.Pod->GetMissileCount(), 5);
+	for (int i = 0; i < 4 * 72 + 2; ++i) Rig.Pod->AdvanceReload(MissileFrame);
+	TestEqual(TEXT("Full again after 4 s"), Rig.Pod->GetMissileCount(), 5);
 
 	Wrapper.DestroyTestWorld(false);
 	return true;

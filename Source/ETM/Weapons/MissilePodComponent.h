@@ -1,6 +1,6 @@
-// UMissilePodComponent: the small launcher on one cannon arm (P-35, T-0062). Holds 5 missiles and reloads one
-// every 7 s on its own, or all five 10 s after running empty (T-0073), whatever the cannon's heat. Fire() launches a missile from the cannon's muzzle along its
-// aim, homing on that cannon's lock if it has one. The B/Y buttons and the pod's HUD come in T-0063.
+// UMissilePodComponent: the small launcher on one cannon arm (P-35, T-0062). Holds 5 missiles. All of them
+// come back 4 s after the last shot, or 5 s after running empty (T-0073, T-0076), whatever the cannon's heat.
+// Fire() launches a missile from the cannon's muzzle along its aim, homing on that cannon's lock if it has one. The B/Y buttons and the pod's HUD come in T-0063.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -39,14 +39,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|Missile") int32 GetMissileCount() const { return Pod.Count; }
 	UFUNCTION(BlueprintPure, Category = "ETM|Missile") int32 GetCapacity() const { return Pod.Capacity; }
 	UFUNCTION(BlueprintPure, Category = "ETM|Missile") float GetReloadProgress() const { return Pod.GetReloadProgress(); }
-	/** Seconds until the next missile, or until the whole pod when empty; 0 when full. */
+	/** Seconds until the pod is full again; 0 when full. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Missile") float GetReloadSecondsLeft() const { return Pod.Count >= Pod.Capacity ? 0.f : (1.f - Pod.GetReloadProgress()) * Pod.GetReloadDuration(); }
 	UFUNCTION(BlueprintPure, Category = "ETM|Missile") int32 GetMissilesFired() const { return MissilesFired; }
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile", meta = (ClampMin = "1")) int32 Capacity = 5;   // P-35 had 2; owner headset request (T-0073)
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile", meta = (ClampMin = "0.1")) float ReloadSeconds = 7.f; // P-35
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile", meta = (ClampMin = "0.1")) float ReloadSeconds = 4.f; // P-35 had 7 s for each missile; owner headset request (T-0076)
 	/** An empty pod waits this long, then every missile comes back together (owner headset request, T-0073). */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile", meta = (ClampMin = "0.1")) float EmptyReloadSeconds = 10.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile", meta = (ClampMin = "0.1")) float EmptyReloadSeconds = 5.f;
 	/** Missiles start this far past the muzzle so they clear the barrel. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float LaunchOffsetCm = 20.f;
 

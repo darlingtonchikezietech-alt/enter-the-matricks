@@ -283,11 +283,11 @@ bool FETMMissileHudTest::RunTest(const FString&)
 	// Firing the right pod shows the count and the reload countdown; the left is untouched.
 	TestTrue(TEXT("Rig fires the right missile"), W.Rig->FireMissile(false));
 	MissileHud->AdvanceHud();
-	TestEqual(TEXT("Right pod after one shot"), MissileHud->GetPodText(false), FString(TEXT("MSL 4  +7s")));
+	TestEqual(TEXT("Right pod after one shot"), MissileHud->GetPodText(false), FString(TEXT("MSL 4  +4s")));
 	TestEqual(TEXT("Left pod untouched"), MissileHud->GetPodText(true), FString(TEXT("MSL 5")));
 	for (int i = 0; i < 3 * 72; ++i) W.Rig->RightMissilePod->AdvanceReload(Frame72);
 	MissileHud->AdvanceHud();
-	TestEqual(TEXT("Countdown runs"), MissileHud->GetPodText(false), FString(TEXT("MSL 4  +4s")));
+	TestEqual(TEXT("Countdown runs"), MissileHud->GetPodText(false), FString(TEXT("MSL 4  +1s")));
 
 	// No target: no reticle. An enemy on the right barrel: brackets close, then "[R LOCK]".
 	TestFalse(TEXT("No reticle without a target"), MissileHud->IsReticleShown(false));
@@ -351,7 +351,7 @@ bool FETMMissileFeedbackTest::RunTest(const FString&)
 	TestTrue(TEXT("Dry fire haptic is light"), Right->GetLastHaptic().Amplitude < 0.5f);
 	W.Rig->MissileHud->SetupHud();
 	W.Rig->MissileHud->AdvanceHud();
-	TestEqual(TEXT("HUD says EMPTY and counts down the full reload"), W.Rig->MissileHud->GetPodText(false), FString(TEXT("EMPTY  +10s")));
+	TestEqual(TEXT("HUD says EMPTY and counts down the full reload"), W.Rig->MissileHud->GetPodText(false), FString(TEXT("EMPTY  +5s")));
 
 	// Lock acquired: a short tick on that hand.
 	AShardling* Enemy = W.World->SpawnActor<AShardling>(FVector(1500.f, -300.f, 0.f), FRotator::ZeroRotator);

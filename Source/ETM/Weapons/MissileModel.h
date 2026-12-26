@@ -7,18 +7,19 @@
 namespace ETMMissile
 {
 	/**
-	 * A pod holds Capacity missiles, whatever the cannon's heat. While some are left it tops up one every
-	 * ReloadSeconds; run it empty and the whole pod comes back at once after EmptyReloadSeconds (T-0073).
+	 * A pod holds Capacity missiles, whatever the cannon's heat. The whole pod comes back at once:
+	 * ReloadSeconds after the last shot while some are left, or EmptyReloadSeconds once run empty (T-0073, T-0076).
+	 * Every shot restarts the wait, so firing without a pause always runs the pod down.
 	 */
 	struct FPod
 	{
 		int32 Capacity = 5;
-		float ReloadSeconds = 7.f;
-		float EmptyReloadSeconds = 10.f;
+		float ReloadSeconds = 4.f;
+		float EmptyReloadSeconds = 5.f;
 		int32 Count = 5;
 		float ReloadTimer = 0.f; // time spent on the reload in progress
 
-		/** How long the reload in progress takes: the full pod when empty, otherwise one missile. */
+		/** How long the reload in progress takes. */
 		float GetReloadDuration() const { return Count <= 0 ? EmptyReloadSeconds : ReloadSeconds; }
 
 		/** Returns true when missiles were added this step. */
@@ -31,16 +32,8 @@ namespace ETMMissile
 			}
 			ReloadTimer += Dt;
 			if (ReloadTimer < GetReloadDuration()) return false;
-			if (Count <= 0)
-			{
-				Count = Capacity;
-			}
-			else
-			{
-				ReloadTimer -= ReloadSeconds;
-				++Count;
-			}
-			if (Count >= Capacity) ReloadTimer = 0.f;
+			Count = Capacity;
+			ReloadTimer = 0.f;
 			return true;
 		}
 
@@ -48,10 +41,8 @@ namespace ETMMissile
 		bool TryFire()
 		{
 			if (Count <= 0) return false;
-			// A full pod starts its reload when the first missile leaves; a part-full one keeps its progress.
-			if (Count >= Capacity) ReloadTimer = 0.f;
 			--Count;
-			if (Count <= 0) ReloadTimer = 0.f; // the last one out starts the full reload
+			ReloadTimer = 0.f; // every shot restarts the wait
 			return true;
 		}
 
