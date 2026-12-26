@@ -110,7 +110,11 @@ namespace
 			if (APlayerStart* S = Cast<APlayerStart>(Actor)) Starts.Add(S);
 			if (AMissionObjective* O = Cast<AMissionObjective>(Actor)) Objectives.Add(O);
 			if (AEncounterDirector* D = Cast<AEncounterDirector>(Actor)) Directors.Add(D);
-			if (AStaticMeshActor* M = Cast<AStaticMeshActor>(Actor)) Out.Meshes.Add(M);
+			// Decorations without collision (the sky dome, glow strips, T-0066) are not part of the layout.
+			if (AStaticMeshActor* M = Cast<AStaticMeshActor>(Actor))
+			{
+				if (M->GetStaticMeshComponent()->GetCollisionEnabled() != ECollisionEnabled::NoCollision) Out.Meshes.Add(M);
+			}
 			if (ADirectionalLight* L = Cast<ADirectionalLight>(Actor))
 			{
 				++Lights;
