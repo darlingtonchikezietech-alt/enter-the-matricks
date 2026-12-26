@@ -51,8 +51,7 @@ AEnemyBase* UMissileLockComponent::FindAimedEnemy() const
 	{
 		AEnemyBase* Enemy = *It;
 		if (!IsValidTarget(Enemy)) continue;
-		// Aim at the middle of the parts that can be hit, not the actor's root (often at its feet).
-		const FVector Centre = Enemy->GetComponentsBoundingBox(/*bNonColliding*/ false).GetCenter();
+		const FVector Centre = Enemy->GetAimPoint();
 		const FVector ToEnemy = Centre - Muzzle;
 		const float Distance = ToEnemy.Size();
 		if (Distance < KINDA_SMALL_NUMBER || Distance > MaxRangeCm) continue;

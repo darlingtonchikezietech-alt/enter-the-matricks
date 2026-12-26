@@ -166,6 +166,15 @@ bool AGatebreaker::IsTargetExposed(FName TargetName) const
 	return Exposed.Contains(TargetName);
 }
 
+FVector AGatebreaker::GetAimPoint() const
+{
+	if (Core && IsTargetExposed(CorePart)) return Core->GetComponentLocation();
+	if (Chamber && IsTargetExposed(ChamberPart)) return Chamber->GetComponentLocation();
+	if (NodeLeft && IsTargetExposed(NodeLeftPart)) return NodeLeft->GetComponentLocation();
+	if (NodeRight && IsTargetExposed(NodeRightPart)) return NodeRight->GetComponentLocation();
+	return Super::GetAimPoint();
+}
+
 void AGatebreaker::SetExposed(FName TargetName, bool bExposedNow, float Seconds)
 {
 	if (bExposedNow && IsPartBroken(TargetName)) return;

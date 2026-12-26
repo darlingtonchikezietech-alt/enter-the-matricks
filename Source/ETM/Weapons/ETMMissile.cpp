@@ -87,12 +87,12 @@ void AETMMissile::AdvanceFlight(float DeltaSeconds)
 	UWorld* World = GetWorld();
 	if (!World) return;
 
-	// Home on the middle of a live target; once it dies the missile keeps flying straight.
+	// Home on a live target's aim point (a boss's open target); once it dies the missile keeps flying straight.
 	if (AEnemyBase* Locked = Target.Get())
 	{
 		if (Locked->IsThreat())
 		{
-			const FVector Aim = Locked->GetComponentsBoundingBox(false).GetCenter() - GetActorLocation();
+			const FVector Aim = Locked->GetAimPoint() - GetActorLocation();
 			if (!Aim.IsNearlyZero()) Direction = ETMMissile::SteerToward(Direction, Aim.GetSafeNormal(), MaxTurnDegPerSec, DeltaSeconds);
 		}
 		else
