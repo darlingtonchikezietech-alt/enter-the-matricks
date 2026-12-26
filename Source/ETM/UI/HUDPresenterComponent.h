@@ -50,6 +50,8 @@ public:
 	// ---- Queries (tests, debugging, UI art hook-up) ----
 	UFUNCTION(BlueprintPure, Category = "ETM|HUD") float GetShownHeat(bool bLeft) const { return bLeft ? LeftHeat : RightHeat; }
 	UFUNCTION(BlueprintPure, Category = "ETM|HUD") bool IsHeatLockShown(bool bLeft) const;
+	/** Why this cannon is not firing ("OVERHEAT 3", "VENTING", "BLOCKED"), or empty when it can fire (T-0071). */
+	UFUNCTION(BlueprintPure, Category = "ETM|HUD") FString GetGunStatus(bool bLeft) const { return GunStatus[bLeft ? 0 : 1].Shown; }
 	UFUNCTION(BlueprintPure, Category = "ETM|HUD") FText GetRigText() const;
 	UFUNCTION(BlueprintPure, Category = "ETM|HUD") float GetBraceShown() const { return BraceShown; }
 	UFUNCTION(BlueprintPure, Category = "ETM|HUD") FText GetObjectiveMarkerText() const;
@@ -76,6 +78,8 @@ public:
 	/** Heat bar on the housing, in cannon space: near the muzzle, where the player is already looking. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|HUD|Placement") FVector HeatBarOnCannon = FVector(63.f, 0.f, 14.f); // near the tip of the 80 cm barrel
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|HUD|Placement") float MarkerHeightAboveSource = 120.f;
+	/** Gun status text in cannon space: above the missile count, tilted up toward the eyes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|HUD|Placement") FVector GunStatusOnCannon = FVector(40.f, 0.f, 28.f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|HUD|Assets") TObjectPtr<UStaticMesh> BarMesh;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|HUD|Assets") TObjectPtr<UStaticMesh> ArrowMesh;
@@ -103,6 +107,14 @@ private:
 		FName Target;
 		float Remaining = 0.f;
 	};
+	struct FGunStatus
+	{
+		TObjectPtr<UTextRenderComponent> Label = nullptr;
+		FString Shown;
+		FString Reason; // without the countdown, so the log gets one line per change
+		int32 ShotsSeen = 0;
+		float BlockedHold = 0.f;
+	};
 	struct FBossSlot
 	{
 		TObjectPtr<UTextRenderComponent> Label = nullptr;
@@ -113,6 +125,7 @@ private:
 	UStaticMeshComponent* MakeBar(const TCHAR* Name, USceneComponent* Parent, const FVector& Location, const FVector& Size, bool bWorldSpace = false);
 	void SetBarFill(UStaticMeshComponent* Bar, const FVector& FullSize, float Fill) const;
 	USceneComponent* BoxFor(const AGatebreaker* Boss, FName Target) const;
+	void UpdateGunStatus(bool bLeft, float DeltaTime);
 
 	UFUNCTION() void HandleLeftHeat(float HeatNormalized, bool bOverheated);
 	UFUNCTION() void HandleRightHeat(float HeatNormalized, bool bOverheated);
@@ -142,6 +155,7 @@ private:
 	TArray<FWarningSlot> WarningSlots;
 	TArray<FBossWindow> BossWindows;
 	TArray<FBossSlot> BossSlots;
+	FGunStatus GunStatus[2]; // left, right
 	ETMHud::FSecondaryLine Secondary;
 	float LeftHeat = 0.f;
 	float RightHeat = 0.f;

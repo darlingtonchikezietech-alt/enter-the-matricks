@@ -1,4 +1,5 @@
 #include "UI/HUDPresenterComponent.h"
+#include "ETM.h"
 #include "Bosses/Gatebreaker/Gatebreaker.h"
 #include "Combat/DefenseComponent.h"
 #include "Combat/IntegrityComponent.h"
@@ -99,6 +100,13 @@ void UHUDPresenterComponent::BeginPlay()
 	RightLock = MakeBar(TEXT("HudLockR"), Rig->RightCannon, HeatBarOnCannon + FVector(0.f, 0.f, 4.f), FVector(4.f, 12.f, 12.f));
 	LeftLock->SetVisibility(false);
 	RightLock->SetVisibility(false);
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		USceneComponent* Gun = Index == 0 ? Rig->LeftCannon.Get() : Rig->RightCannon.Get();
+		GunStatus[Index].Label = MakeText(TEXT("HudGunStatus"), Gun, GunStatusOnCannon, 8.f, false);
+		GunStatus[Index].Label->SetRelativeRotation(FRotator(30.f, 180.f, 0.f));
+		GunStatus[Index].Label->SetText(FText::GetEmpty());
+	}
 	SetBarFill(LeftHeatBar, HeatBarSize, 0.f);
 	SetBarFill(RightHeatBar, HeatBarSize, 0.f);
 	Rig->LeftCannon->OnHeatChanged.AddUniqueDynamic(this, &UHUDPresenterComponent::HandleLeftHeat);
@@ -292,6 +300,50 @@ USceneComponent* UHUDPresenterComponent::BoxFor(const AGatebreaker* Boss, FName 
 // Per-frame layout
 // ---------------------------------------------------------------------------------------------
 
+void UHUDPresenterComponent::UpdateGunStatus(bool bLeft, float DeltaTime)
+{
+	// Everything that can silence a held trigger, in words on the gun itself (owner headset feedback, T-0071).
+	const UCannonComponent* Gun = bLeft ? Rig->LeftCannon.Get() : Rig->RightCannon.Get();
+	FGunStatus& Status = GunStatus[bLeft ? 0 : 1];
+	if (!Gun || !Status.Label) return;
+
+	Status.BlockedHold = FMath::Max(0.f, Status.BlockedHold - DeltaTime);
+	if (Gun->GetShotsFired() != Status.ShotsSeen)
+	{
+		Status.ShotsSeen = Gun->GetShotsFired();
+		Status.BlockedHold = Gun->GetLastShot().bBlocked ? 0.3f : 0.f; // held past the shot, so it does not flicker
+	}
+
+	FString Reason, Text;
+	if (Gun->IsOverheated())
+	{
+		const FCannonTuning& T = Gun->Tuning;
+		const float Left = (Gun->GetHeatNormalized() * T.HeatCapacity - T.OverheatUnlockThreshold) / FMath::Max(1.f, T.PassiveCooling);
+		Reason = TEXT("OVERHEAT");
+		Text = FString::Printf(TEXT("OVERHEAT %d"), FMath::Max(1, FMath::CeilToInt(Left - 0.01f)));
+	}
+	else if (Gun->IsVenting())
+	{
+		Reason = Text = TEXT("VENTING");
+	}
+	else if (Status.BlockedHold > 0.f)
+	{
+		Reason = Text = TEXT("BLOCKED");
+	}
+
+	if (Text != Status.Shown)
+	{
+		Status.Shown = Text;
+		Status.Label->SetText(FText::FromString(Text));
+	}
+	if (Reason != Status.Reason)
+	{
+		Status.Reason = Reason;
+		UE_LOG(LogETM, Display, TEXT("%s cannon: %s (heat %.0f%%)"), bLeft ? TEXT("Left") : TEXT("Right"),
+			Reason.IsEmpty() ? TEXT("ready") : *Reason, Gun->GetHeatNormalized() * 100.f);
+	}
+}
+
 void UHUDPresenterComponent::SetObjectiveLine(const FText& Line)
 {
 	if (ObjectiveLine) ObjectiveLine->SetText(Line);
@@ -316,6 +368,9 @@ void UHUDPresenterComponent::AdvanceHud(float DeltaTime)
 
 	const FVector Head = Rig->Camera->GetComponentLocation();
 	const FVector Forward = Rig->Camera->GetForwardVector();
+
+	UpdateGunStatus(true, DeltaTime);
+	UpdateGunStatus(false, DeltaTime);
 
 	// Brace readiness on the frame: full when ready, empty while active, refilling through the cooldown.
 	if (Rig->Defense)
