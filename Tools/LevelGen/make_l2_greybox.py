@@ -18,7 +18,12 @@ Lanes run at yaw -35 (left), 0 (centre) and +35 (right), inside the cannons' +/-
 Nothing the player must see or shoot is behind them.
 """
 import math
+import os
+import sys
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import greybox_palette as palette  # noqa: E402  (shared colours, T-0066)
 
 MAP_PATH = "/Game/ETM/Maps/L2_Junction"
 CUBE = unreal.load_asset("/Engine/BasicShapes/Cube.Cube")
@@ -29,6 +34,22 @@ FAR_WALL_X = 2800.0
 SIDE_WALL_Y = 1900.0
 WALL_HEIGHT = 1300.0
 LANE_YAW = {"Left": -35.0, "Centre": 0.0, "Right": 35.0}
+
+# Colour by role (T-0066): first matching label prefix wins.
+PAINT_RULES = [
+    ("Floor", "Floor"), ("StabilizerMount", "Rig"),
+    ("RelayShaft_Back", "GlowBackdrop"), ("RelayShaft_", "Trim"),
+    ("Conductor_Tether", "GlowAlien"), ("Conductor_", "Silhouette"),
+    ("EmergencyShutter", "Hazard"),
+    ("PowerJunction", "Machine"), ("JunctionCable", "GlowObjective"),
+    ("Trench_Wall", "Rust"), ("AlienCable", "GlowAlien"),
+    ("SafetyBarrier", "Hazard"), ("Track_Rail", "Trim"),
+    ("Train_Windows", "GlowWindow"), ("Train_Carriage", "Train"),
+    ("TunnelPortal", "Rust"), ("CarriageCounter", "GlowEvac"),
+    ("Balcony_Deck", "Rust"), ("Balcony_Leg", "Trim"), ("Balcony_", "Hazard"),
+    ("Transformer", "Machine"),
+    ("DroneGantry_Beam", "GlowEnemy"), ("DroneGantry_", "Trim"),
+]
 
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -50,6 +71,15 @@ def block(label, folder, centre, size, yaw=0.0, roll=0.0, mesh=None, pitch=0.0):
     actor.set_actor_scale3d(unreal.Vector(size[0] / 100.0, size[1] / 100.0, size[2] / 100.0))
     actor.set_actor_label(label)
     actor.set_folder_path(folder)
+    palette.paint_by_rules(actor, label, PAINT_RULES)
+    return actor
+
+
+def accent(label, folder, centre, size, key, yaw=0.0):
+    """A thin glowing strip or panel (no collision): colour coding that costs no light."""
+    actor = block(label, folder, centre, size, yaw)
+    palette.paint(actor, key)
+    actor.static_mesh_component.set_collision_profile_name("NoCollision")
     return actor
 
 
@@ -180,6 +210,26 @@ def build():
     light.set_mobility(unreal.ComponentMobility.MOVABLE)
     light.set_cast_shadows(False)
     light.set_intensity(6.0)
+
+    # --- Colour accents and backdrop (T-0066) -------------------------------------------------------------
+    # Red frame around the relay shaft mouth: enemies come from red.
+    accent("RelayShaft_GlowTop", "Colour/Centre", unreal.Vector(FAR_WALL_X - 25, 0, WALL_HEIGHT - 140), (10, shaft_half * 2, 20), "GlowEnemy")
+    for side, sign in (("L", -1), ("R", 1)):
+        accent("RelayShaft_Glow" + side, "Colour/Centre", unreal.Vector(FAR_WALL_X - 25, sign * (shaft_half - 10), (WALL_HEIGHT - 150) / 2), (10, 20, WALL_HEIGHT - 150), "GlowEnemy")
+    # Cyan band on the power junction: the thing you protect.
+    accent("PowerJunction_Glow", "Colour/Centre", unreal.Vector(350, 0, 92), (190, 250, 6), "GlowObjective")
+    # Amber warning glow on each transformer face toward the rig.
+    for i, d in enumerate((1300.0, 1700.0, 2100.0)):
+        accent("Transformer_Glow%d" % i, "Colour/Right", along(LANE_YAW["Right"], d - 82, deck_w / 2 - 50, deck_z + 140), (4, 60, 40), "GlowHazard", LANE_YAW["Right"])
+    # Wall light strips so the room's size reads in the dark.
+    for side, y in (("L", -SIDE_WALL_Y + 22), ("R", SIDE_WALL_Y - 22)):
+        accent("WallStrip_" + side, "Colour/Shell", unreal.Vector(FAR_WALL_X / 2 - 300, y, WALL_HEIGHT - 150), (FAR_WALL_X + 400, 6, 14), "GlowEvac" if side == "L" else "GlowHazard")
+    palette.sky_dome("L2", actors)
+    # Three coloured pools (movable, no shadows): junction, the Conductor's shaft, the balcony.
+    palette.glow_light("JunctionGlow", unreal.Vector(350, 0, 260), (0.2, 0.85, 1.0), 6000.0, 700.0, actors)
+    palette.glow_light("ShaftGlow", unreal.Vector(FAR_WALL_X + 200, 0, 900), (0.9, 0.15, 1.0), 25000.0, 1500.0, actors)
+    palette.glow_light("BalconyGlow", along(LANE_YAW["Right"], 1700, 0, deck_z + 250), (1.0, 0.6, 0.15), 10000.0, 1100.0, actors)
+    light.set_light_color(unreal.LinearColor(1.0, 0.88, 0.78, 1.0))  # warm, late-evening key light
 
     if not levels.save_current_level():
         raise RuntimeError("Could not save " + MAP_PATH)

@@ -16,7 +16,12 @@ Lanes run at yaw -35 (left), 0 (centre) and +35 (right), inside the cannons' +/-
 Nothing the player must see or shoot is behind them.
 """
 import math
+import os
+import sys
 import unreal
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import greybox_palette as palette  # noqa: E402  (shared colours, T-0066)
 
 MAP_PATH = "/Game/ETM/Maps/L1_Breach"
 CUBE = unreal.load_asset("/Engine/BasicShapes/Cube.Cube")
@@ -27,6 +32,17 @@ FAR_WALL_X = 2600.0
 SIDE_WALL_Y = 1700.0
 WALL_HEIGHT = 1200.0
 LANE_YAW = {"Left": -35.0, "Centre": 0.0, "Right": 35.0}
+
+# Colour by role (T-0066): first matching label prefix wins.
+PAINT_RULES = [
+    ("Floor", "Floor"), ("RigMount", "Rig"),
+    ("BlastDoor", "Door"),
+    ("TransferEquipment", "Machine"), ("TransferConduit", "GlowObjective"),
+    ("Duct_BrokenPanel", "Hazard"), ("Duct_", "Rust"), ("PipeCover", "Trim"),
+    ("Conveyor_Deck", "Rust"), ("Conveyor_Leg", "Trim"),
+    ("DroneShaft_Beam", "GlowEnemy"), ("DroneShaft_", "Trim"),
+    ("EvacLight", "GlowEvac"),
+]
 
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -48,6 +64,15 @@ def block(label, folder, centre, size, yaw=0.0, roll=0.0, mesh=None):
     actor.set_actor_scale3d(unreal.Vector(size[0] / 100.0, size[1] / 100.0, size[2] / 100.0))
     actor.set_actor_label(label)
     actor.set_folder_path(folder)
+    palette.paint_by_rules(actor, label, PAINT_RULES)
+    return actor
+
+
+def accent(label, folder, centre, size, key, yaw=0.0):
+    """A thin glowing strip or panel (no collision): colour coding that costs no light."""
+    actor = block(label, folder, centre, size, yaw)
+    palette.paint(actor, key)
+    actor.static_mesh_component.set_collision_profile_name("NoCollision")
     return actor
 
 
@@ -142,6 +167,26 @@ def build():
     light.set_mobility(unreal.ComponentMobility.MOVABLE)
     light.set_cast_shadows(False)
     light.set_intensity(6.0)
+
+    # --- Colour accents and backdrop (T-0066) -------------------------------------------------------------
+    # Red frame around the blast door and the duct mouth: enemies come from red.
+    accent("BlastDoor_GlowTop", "Colour/Centre", unreal.Vector(FAR_WALL_X - 25, 0, door_h + 15), (10, door_half * 2, 20), "GlowEnemy")
+    for side, sign in (("L", -1), ("R", 1)):
+        accent("BlastDoor_Glow" + side, "Colour/Centre", unreal.Vector(FAR_WALL_X - 25, sign * (door_half + 10), door_h / 2), (10, 20, door_h), "GlowEnemy")
+    accent("Duct_MouthGlow", "Colour/Left", along(LANE_YAW["Left"], duct_mid - duct_len / 2 - 5, 0, duct_h + 5), (10, duct_w + 40, 16), "GlowEnemy", LANE_YAW["Left"])
+    # Cyan band on the transfer equipment: the thing you protect.
+    accent("TransferEquipment_Glow", "Colour/Centre", unreal.Vector(350, 0, 92), (170, 230, 6), "GlowObjective")
+    # Amber hazard edge along the conveyor deck.
+    accent("Conveyor_HazardEdge", "Colour/Right", along(LANE_YAW["Right"], (deck_from + deck_to) / 2, -deck_w / 2 - 4, deck_z - 20), (deck_len, 8, 42), "GlowHazard", LANE_YAW["Right"])
+    # Wall light strips so the room's size reads in the dark.
+    for side, y in (("L", -SIDE_WALL_Y + 22), ("R", SIDE_WALL_Y - 22)):
+        accent("WallStrip_" + side, "Colour/Shell", unreal.Vector(FAR_WALL_X / 2 - 300, y, WALL_HEIGHT - 150), (FAR_WALL_X + 400, 6, 14), "GlowHazard" if side == "L" else "GlowEvac")
+    palette.sky_dome("L1", actors)
+    # Three coloured pools (movable, no shadows): objective, boss door, evacuation wall.
+    palette.glow_light("ObjectiveGlow", unreal.Vector(350, 0, 260), (0.2, 0.85, 1.0), 6000.0, 700.0, actors)
+    palette.glow_light("BlastDoorGlow", unreal.Vector(FAR_WALL_X - 250, 0, 700), (1.0, 0.15, 0.1), 20000.0, 1400.0, actors)
+    palette.glow_light("EvacGlow", unreal.Vector(1400, SIDE_WALL_Y - 300, 500), (0.3, 1.0, 0.4), 8000.0, 1200.0, actors)
+    light.set_light_color(unreal.LinearColor(0.85, 0.9, 1.0, 1.0))  # cool white key light
 
     if not levels.save_current_level():
         raise RuntimeError("Could not save " + MAP_PATH)
