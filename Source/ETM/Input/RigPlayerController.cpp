@@ -101,6 +101,26 @@ void ARigPlayerController::PlayerTick(float DeltaTime)
 	ProcessRawInput(InputOverride.IsSet() ? InputOverride.GetValue() : ReadRawInput(), DeltaTime);
 }
 
+void ARigPlayerController::LogTrigger(int32 Hand, bool bFire, float Trigger, float Grip, float DeltaTime)
+{
+	const TCHAR* Name = Hand == 0 ? TEXT("Left") : TEXT("Right");
+	TriggerStateSeconds[Hand] += DeltaTime;
+	LowestTrigger[Hand] = FMath::Min(LowestTrigger[Hand], Trigger);
+	if (bFire == bTriggerWasDown[Hand]) return;
+	// A gap whose lowest reading stays well above 0 is a finger that eased off, not one that let go.
+	if (bFire)
+	{
+		UE_LOG(LogETM, Display, TEXT("%s trigger down after %.2f s up (lowest %.2f), grip %.2f"), Name, TriggerStateSeconds[Hand], LowestTrigger[Hand], Grip);
+	}
+	else
+	{
+		UE_LOG(LogETM, Display, TEXT("%s trigger up at %.2f after %.2f s held, grip %.2f"), Name, Trigger, TriggerStateSeconds[Hand], Grip);
+	}
+	bTriggerWasDown[Hand] = bFire;
+	TriggerStateSeconds[Hand] = 0.f;
+	LowestTrigger[Hand] = Trigger;
+}
+
 void ARigPlayerController::ProcessRawInput(const ETMInput::FRawInput& Raw, float DeltaTime)
 {
 	const UWorld* World = GetWorld();
@@ -128,6 +148,8 @@ void ARigPlayerController::ProcessRawInput(const ETMInput::FRawInput& Raw, float
 	bWasPaused = false;
 
 	const ETMInput::FCommands Commands = Router.Step(Raw, DeltaTime);
+	LogTrigger(0, Commands.bFireLeft, Raw.LeftTrigger, Raw.LeftGrip, DeltaTime);
+	LogTrigger(1, Commands.bFireRight, Raw.RightTrigger, Raw.RightGrip, DeltaTime);
 
 	if (AXRSeatedRigPawn* Rig = Cast<AXRSeatedRigPawn>(GetPawn()))
 	{

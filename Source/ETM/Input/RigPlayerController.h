@@ -89,4 +89,10 @@ private:
 	ETMInput::FRouter Router;
 	TOptional<ETMInput::FRawInput> InputOverride;
 	bool bWasPaused = false;
+
+	/** One log line per trigger press and release, to tell a slipping trigger from a silent gun (T-0071). Left, right. */
+	void LogTrigger(int32 Hand, bool bFire, float Trigger, float Grip, float DeltaTime);
+	bool bTriggerWasDown[2] = { false, false };
+	float TriggerStateSeconds[2] = { 0.f, 0.f };
+	float LowestTrigger[2] = { 1.f, 1.f };
 };
