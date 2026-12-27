@@ -39,6 +39,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ETM|Rig") bool ActivateBrace();
 	/** Fires one missile from that arm's pod (P-35). False when the pod is empty. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Rig") bool FireMissile(bool bLeft);
+	/** Aims that cannon along this world direction instead of the controller; zero gives it back. For the soak pilot (T-0024). */
+	void SetAimOverride(bool bLeft, const FVector& WorldDirection) { AimOverride[bLeft ? 0 : 1] = WorldDirection; }
 
 	/**
 	 * Seated recenter (pause menu): places the player's head at the seat design eye point, facing rig forward.
@@ -119,6 +121,7 @@ private:
 	void UpdateCannonAim(const UMotionControllerComponent* Hand, UCannonComponent* Cannon, const FRotator& Offset) const;
 	void HandleSystemRecenter();
 
+	FVector AimOverride[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	bool bSeatCalibrated = false;
 	FDelegateHandle SystemRecenterHandle;
 };
