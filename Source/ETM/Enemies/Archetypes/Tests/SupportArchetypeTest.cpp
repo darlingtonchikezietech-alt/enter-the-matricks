@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
 #include "Enemies/Archetypes/Bulwark.h"
 #include "Enemies/Archetypes/LanceWalker.h"
 #include "Enemies/Archetypes/Siphon.h"
@@ -28,23 +29,15 @@ namespace
 	const float WeakShot = 80.f; // 40 x2
 	const float BodyShot = 40.f;
 
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
 		AMissionObjective* Objective = nullptr;
 		AActor* RigActor = nullptr;
 		UIntegrityComponent* Rig = nullptr;
 		UDefenseComponent* Brace = nullptr;
 
-		FTestWorld()
+		FTestWorld() : FETMTestWorld(TEXT("ETMSupportArchetypeWorld"))
 		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMSupportArchetypeWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-			World->SetBegunPlay(true); // no game mode, so mark it begun or spawned actors skip BeginPlay
-
 			Objective = World->SpawnActor<AMissionObjective>(FVector::ZeroVector, FRotator::ZeroRotator);
 			RigActor = World->SpawnActor<AActor>();
 			USceneComponent* Root = NewObject<USceneComponent>(RigActor);
@@ -58,14 +51,6 @@ namespace
 			Rig->RegisterComponent();
 			Rig->SetDefenseComponent(Brace);
 			Rig->ResetToMax();
-		}
-
-		~FTestWorld()
-		{
-			World->EndPlay(EEndPlayReason::Quit);
-			World->SetBegunPlay(false);
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
 		}
 
 		template <typename T>

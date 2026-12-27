@@ -5,6 +5,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
 #include "Weapons/CannonAimModel.h"
 #include "Weapons/CannonComponent.h"
 #include "Components/BoxComponent.h"
@@ -18,24 +19,9 @@ namespace
 	const float Frame72 = 1.f / 72.f;
 
 	/** A throwaway game world with a physics scene, so line traces work. */
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
-
-		FTestWorld()
-		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMCannonTestWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-		}
-
-		~FTestWorld()
-		{
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
-		}
+		FTestWorld() : FETMTestWorld(TEXT("ETMCannonTestWorld")) {}
 
 		AActor* SpawnActorAt(const FVector& Location) const
 		{

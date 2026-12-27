@@ -75,7 +75,7 @@ namespace
 
 		~FTestWorld()
 		{
-			Wrapper.DestroyTestWorld(/*bForceGarbageCollect*/ false);
+			Wrapper.DestroyTestWorld(/*bForceGarbageCollect*/ true);
 		}
 
 		void Tick(float Seconds)

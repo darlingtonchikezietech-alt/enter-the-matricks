@@ -184,7 +184,7 @@ bool FETMMissileFlightTest::RunTest(const FString&)
 	for (int i = 0; i < 4 * 72 + 2; ++i) Rig.Pod->AdvanceReload(MissileFrame);
 	TestEqual(TEXT("Full again after 4 s"), Rig.Pod->GetMissileCount(), 5);
 
-	Wrapper.DestroyTestWorld(false);
+	Wrapper.DestroyTestWorld(true);
 	return true;
 }
 
@@ -228,7 +228,7 @@ bool FETMMissileSplashTest::RunTest(const FString&)
 	TestTrue(TEXT("Near miss detonates without a direct hit"), Miss->HasDetonated() && Miss->GetDirectHitActor() == nullptr);
 	TestTrue(TEXT("Near miss still splashes the enemy"), Lone->GetHealth() < 80.f);
 
-	Wrapper.DestroyTestWorld(false);
+	Wrapper.DestroyTestWorld(true);
 	return true;
 }
 

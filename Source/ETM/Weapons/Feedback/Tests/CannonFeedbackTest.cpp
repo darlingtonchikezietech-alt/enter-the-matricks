@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
 #include "Weapons/Feedback/CannonFeedbackComponent.h"
 #include "Weapons/Feedback/Tests/FeedbackTestListener.h"
 #include "Weapons/CannonComponent.h"
@@ -19,30 +20,13 @@ namespace
 	const EAutomationTestFlags ETMFeedbackTestFlags = EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter;
 	const float Frame72 = 1.f / 72.f;
 
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
 		AActor* Rig = nullptr;
 		UCannonComponent* Cannon = nullptr;
 		UCannonFeedbackComponent* Feedback = nullptr;
 
-		FTestWorld()
-		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMFeedbackTestWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-			World->SetBegunPlay(true); // no game mode, so mark it begun or spawned actors skip BeginPlay
-		}
-
-		~FTestWorld()
-		{
-			World->EndPlay(EEndPlayReason::Quit);
-			World->SetBegunPlay(false);
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
-		}
+		FTestWorld() : FETMTestWorld(TEXT("ETMFeedbackTestWorld")) {}
 
 		/** A rig stand-in with one cannon at 1 m, facing +X, and its feedback. */
 		void MakeCannon()

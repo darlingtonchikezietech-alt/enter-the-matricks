@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
 #include "UI/HUDPresenterComponent.h"
 #include "UI/HudModel.h"
 #include "UI/MissileHudComponent.h"
@@ -29,35 +30,19 @@ namespace
 	const EAutomationTestFlags ETMHudTestFlags = EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter;
 	const float Frame72 = 1.f / 72.f;
 
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
 		AXRSeatedRigPawn* Rig = nullptr;
 		UHUDPresenterComponent* Hud = nullptr;
 		AMissionObjective* Objective = nullptr;
 
-		FTestWorld()
+		FTestWorld() : FETMTestWorld(TEXT("ETMHudTestWorld"))
 		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMHudTestWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-			World->SetBegunPlay(true); // no game mode, so mark it begun or spawned actors skip BeginPlay
-
 			Objective = World->SpawnActor<AMissionObjective>(FVector(600.f, 0.f, -100.f), FRotator::ZeroRotator);
 			Rig = World->SpawnActor<AXRSeatedRigPawn>(FVector::ZeroVector, FRotator::ZeroRotator);
 			Hud = Rig->HUD;
 			Hud->RefreshSources();
 			Hud->AdvanceHud(Frame72);
-		}
-
-		~FTestWorld()
-		{
-			World->EndPlay(EEndPlayReason::Quit);
-			World->SetBegunPlay(false);
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
 		}
 
 		AEnemyBase* ReadyEnemy(const FVector& Location) const

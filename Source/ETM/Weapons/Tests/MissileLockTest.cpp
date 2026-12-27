@@ -143,7 +143,7 @@ bool FETMMissileLockComponentTest::RunTest(const FString&)
 	Lock->MaxRangeCm = 1000.f;
 	TestNull(TEXT("Beyond range is not a target"), Lock->FindAimedEnemy());
 
-	Wrapper.DestroyTestWorld(false);
+	Wrapper.DestroyTestWorld(true);
 	return true;
 }
 

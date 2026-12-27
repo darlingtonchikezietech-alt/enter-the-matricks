@@ -6,6 +6,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
 #include "Player/XRSeatedRigPawn.h"
 #include "Input/RigPlayerController.h"
 #include "Engine/Engine.h"
@@ -42,25 +43,9 @@ namespace
 		}
 	};
 
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
-		FTestWorld()
-		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMSlotTestWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-			World->SetBegunPlay(true);
-		}
-		~FTestWorld()
-		{
-			World->EndPlay(EEndPlayReason::Quit);
-			World->SetBegunPlay(false);
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
-		}
+		FTestWorld() : FETMTestWorld(TEXT("ETMSlotTestWorld")) {}
 	};
 
 	bool HasCheckedHeader(const FString& File)

@@ -287,7 +287,7 @@ bool FETMArenaModeTest::RunTest(const FString&)
 	Director->OnEncounterComplete.Broadcast();
 	TestEqual(TEXT("Completing the arena reports to the flow"), Flow->GetStage(), EETMFlowStage::LevelResults);
 	TestNotNull(TEXT("Results panel in the arena"), Mode->GetPanel());
-	Wrapper.DestroyTestWorld(false);
+	Wrapper.DestroyTestWorld(true);
 	return true;
 }
 
@@ -352,7 +352,7 @@ bool FETMLevel1BossTest::RunTest(const FString&)
 	TestNull(TEXT("The results wait for the boss to explode"), Mode->GetPanel());
 	for (float T = 0.f; T < 3.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
 	TestNotNull(TEXT("Then the results appear"), Mode->GetPanel());
-	Wrapper.DestroyTestWorld(false);
+	Wrapper.DestroyTestWorld(true);
 	return true;
 }
 
@@ -394,7 +394,7 @@ bool FETMGroundFollowTest::RunTest(const FString&)
 	TestTrue(FString::Printf(TEXT("On top of the pipe while crossing it (z %.0f)"), ZOverPipe), ZOverPipe >= 50.f);
 	TestTrue(FString::Printf(TEXT("Back on the floor after it (z %.1f)"), Shardling->GetActorLocation().Z), FMath::Abs(Shardling->GetActorLocation().Z) < 1.f);
 	TestTrue(TEXT("Did not fly off"), MaxZ < 100.f);
-	Wrapper.DestroyTestWorld(false);
+	Wrapper.DestroyTestWorld(true);
 	return true;
 }
 
