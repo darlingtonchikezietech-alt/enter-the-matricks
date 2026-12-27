@@ -1,5 +1,6 @@
 """
 Placeholder weapon and explosion sounds, synthesised here (T-0078). No downloads, no licences.
+The missile launch is the owner's own file: see tune_launch.py.
 
   py -3 Tools/Sound/make_effect_wavs.py [output folder]
   UnrealEditor-Cmd.exe ETM.uproject -run=pythonscript -script="<full path>/Tools/Sound/import_effects.py" -unattended -nullrhi
@@ -56,11 +57,6 @@ def shot():  # a hard crack with a falling zap; short, because each cannon fires
                   lambda t: math.exp(-t / 0.032), 2.5, 0.6)
 
 
-def launch():  # a thump, then a rising rush
-    return finish(mix((2.0, band(noise(0.6), 350, lambda t: 1200 + 6000 * t)), (0.6, sweep(0.6, 300, 700, (1, 2, 3)))),
-                  lambda t: min(1, t / 0.01) * math.exp(-t / 0.2), 2.5, 0.8)
-
-
 def blast():  # a crack that rolls off into a rumble with enough middle to be heard
     return finish(mix((2.6, band(noise(1.3), 180, lambda t: 500 + 6500 * math.exp(-t / 0.12))), (0.5, sweep(1.3, 260, 70, (1, 2, 3, 4)))),
                   lambda t: math.exp(-t / 0.33), 3.0, 0.95)
@@ -79,7 +75,7 @@ def share_heard(samples):
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2] / "Saved/Effects"
     out.mkdir(parents=True, exist_ok=True)
-    for make in (shot, launch, blast, overheat):
+    for make in (shot, blast, overheat):
         samples = make()
         heard = share_heard(samples)
         rms = 20 * math.log10(math.sqrt(sum(x * x for x in samples) / len(samples)))

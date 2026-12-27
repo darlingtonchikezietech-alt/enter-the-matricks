@@ -1,4 +1,4 @@
-"""Imports the sounds made by make_effect_wavs.py into /Game/ETM/Audio/SFX (T-0078). See that file for the command."""
+"""Imports the sounds made by make_effect_wavs.py and tune_launch.py into /Game/ETM/Audio/SFX (T-0078). make_effect_wavs.py has the command."""
 import glob
 import os
 import unreal

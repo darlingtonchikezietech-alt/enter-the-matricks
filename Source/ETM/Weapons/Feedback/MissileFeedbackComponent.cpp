@@ -114,7 +114,7 @@ void UMissileFeedbackComponent::HandleLaunched(AETMMissile* Missile)
 		Flash->SetVisibility(true);
 	}
 	PlayHaptic(LaunchHapticAmplitude, LaunchHapticSeconds);
-	PlaySound(LaunchSound, At, 1.f, 1.f);
+	PlaySound(LaunchSound, At, 0.7f, 1.f); // five can overlap
 	AdvanceFeedback(0.f);
 	WakeUp();
 }
