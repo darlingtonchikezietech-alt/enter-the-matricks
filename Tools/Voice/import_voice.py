@@ -11,7 +11,7 @@ import os
 import unreal
 
 FOLDER = "/Game/ETM/Audio/VO"
-DUCKED_VOLUME = 0.4
+DUCKED_VOLUME = 0.55
 wavs = sorted(glob.glob(os.path.join(unreal.Paths.project_saved_dir(), "Voice", "VO_*.wav")))
 assert wavs, "run make_voice_wavs.py first"
 
