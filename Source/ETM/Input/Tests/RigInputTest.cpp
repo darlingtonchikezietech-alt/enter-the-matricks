@@ -167,6 +167,38 @@ bool FETMRouterButtonSchemeTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMTriggerBeatsGripTest, "ETM.Input.Router.TriggerBeatsGrip", ETMInputTestFlags)
+bool FETMTriggerBeatsGripTest::RunTest(const FString&)
+{
+	// The owner's headset run (T-0072): grip clenched at 1.0 throughout, trigger pulled again and again.
+	ETMInput::FRouter Router;
+	ETMInput::FRawInput Raw;
+	Raw.RightTrigger = 1.f;
+	Hold(Router, Raw, 1.f);
+	Raw.RightGrip = 1.f;
+	ETMInput::FCommands C = Hold(Router, Raw, 2.f);
+	TestTrue(TEXT("Clenching mid-burst keeps firing"), C.bFireRight && !C.bVentRight);
+	for (int32 Pull = 0; Pull < 5; ++Pull)
+	{
+		Raw.RightTrigger = 0.f;
+		C = Hold(Router, Raw, 0.5f);
+		TestTrue(TEXT("Grip vents while the trigger is released"), C.bVentRight && !C.bFireRight);
+		Raw.RightTrigger = 1.f;
+		C = Router.Step(Raw, Frame72);
+		TestTrue(TEXT("Every pull fires on its first frame"), C.bFireRight && !C.bVentRight);
+	}
+	// One hand's trigger does not stop the other hand's vent.
+	Raw.LeftGrip = 1.f;
+	C = Hold(Router, Raw, 0.5f);
+	TestTrue(TEXT("Left vents while right fires"), C.bVentLeft && C.bFireRight && !C.bVentRight);
+
+	// The button scheme is a deliberate press: holding A still vents with the trigger held.
+	Router.SetScheme(ERigControlScheme::ButtonVent);
+	Raw.bRightPrimary = true;
+	TestTrue(TEXT("Button scheme unchanged"), Router.Step(Raw, Frame72).bVentRight);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMVentStatsTest, "ETM.Input.Router.VentStats", ETMInputTestFlags)
 bool FETMVentStatsTest::RunTest(const FString&)
 {
@@ -179,7 +211,7 @@ bool FETMVentStatsTest::RunTest(const FString&)
 	Hold(Router, Deliberate, 1.f);
 	Hold(Router, Idle, 0.2f);
 
-	// 2. The P-12 failure: squeezing the grip while firing. The vent blocks the shot.
+	// 2. The P-12 clench: squeezing the grip while firing. The trigger wins, so no vent opens (T-0072).
 	ETMInput::FRawInput Clench;
 	Clench.RightTrigger = 1.f;
 	Clench.RightGrip = 1.f;
@@ -193,19 +225,19 @@ bool FETMVentStatsTest::RunTest(const FString&)
 	Hold(Router, Idle, 0.2f);
 
 	const FRigVentStats& Grip = Router.GetStats(ERigControlScheme::GripVent);
-	TestEqual(TEXT("Three vents opened"), Grip.VentActivations, 3);
-	TestEqual(TEXT("One opened while firing"), Grip.VentsWhileFiring, 1);
+	TestEqual(TEXT("Two vents opened"), Grip.VentActivations, 2);
+	TestEqual(TEXT("None opened while firing"), Grip.VentsWhileFiring, 0);
 	TestEqual(TEXT("One was too short to be deliberate"), Grip.ShortVents, 1);
-	TestEqual(TEXT("Two are suspect"), Grip.SuspectVents, 2);
+	TestEqual(TEXT("Only the twitch is suspect"), Grip.SuspectVents, 1);
 	TestTrue(TEXT("Play time is counted"), FMath::IsNearlyEqual(Grip.PlaySeconds, 2.8f, 0.1f));
-	TestTrue(TEXT("Rate per minute follows from the counters"), FMath::IsNearlyEqual(Grip.GetSuspectVentsPerMinute(), 2.f * 60.f / Grip.PlaySeconds, 0.01f));
-	TestTrue(TEXT("Suspect fraction"), FMath::IsNearlyEqual(Grip.GetSuspectFraction(), 2.f / 3.f, 0.001f));
+	TestTrue(TEXT("Rate per minute follows from the counters"), FMath::IsNearlyEqual(Grip.GetSuspectVentsPerMinute(), 60.f / Grip.PlaySeconds, 0.01f));
+	TestTrue(TEXT("Suspect fraction"), FMath::IsNearlyEqual(Grip.GetSuspectFraction(), 0.5f, 0.001f));
 
 	// The two schemes keep separate counters, and a vent open at the switch is closed out.
 	Hold(Router, Deliberate, 1.f);
 	Router.SetScheme(ERigControlScheme::ButtonVent);
-	TestEqual(TEXT("Vent open at the switch is counted once"), Router.GetStats(ERigControlScheme::GripVent).VentActivations, 4);
-	TestEqual(TEXT("A long vent closed by the switch is not suspect"), Router.GetStats(ERigControlScheme::GripVent).SuspectVents, 2);
+	TestEqual(TEXT("Vent open at the switch is counted once"), Router.GetStats(ERigControlScheme::GripVent).VentActivations, 3);
+	TestEqual(TEXT("A long vent closed by the switch is not suspect"), Router.GetStats(ERigControlScheme::GripVent).SuspectVents, 1);
 
 	ETMInput::FRawInput ButtonVent;
 	ButtonVent.bLeftPrimary = true;
@@ -214,7 +246,7 @@ bool FETMVentStatsTest::RunTest(const FString&)
 	const FRigVentStats& Button = Router.GetStats(ERigControlScheme::ButtonVent);
 	TestEqual(TEXT("Button scheme counts its own vents"), Button.VentActivations, 1);
 	TestEqual(TEXT("Button scheme has no suspect vents here"), Button.SuspectVents, 0);
-	TestEqual(TEXT("Grip counters are untouched by button play"), Router.GetStats(ERigControlScheme::GripVent).VentActivations, 4);
+	TestEqual(TEXT("Grip counters are untouched by button play"), Router.GetStats(ERigControlScheme::GripVent).VentActivations, 3);
 
 	Router.ResetStats();
 	TestEqual(TEXT("Reset clears the counters"), Router.GetStats(ERigControlScheme::GripVent).VentActivations, 0);
@@ -318,6 +350,12 @@ bool FETMRouterPausedTest::RunTest(const FString&)
 	Raw.bRightSecondary = true;
 	TestEqual(TEXT("B re-anchors forward"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::ForwardReAnchor);
 	Raw.bRightSecondary = false;
+	Router.StepPaused(Raw, bMenu);
+
+	Raw.bLeftStickClick = true;
+	TestEqual(TEXT("Stick click asks for the main menu"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::MainMenu);
+	TestEqual(TEXT("Held stick counts once"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::None);
+	Raw.bLeftStickClick = false;
 	Router.StepPaused(Raw, bMenu);
 
 	Raw.bMenu = true;

@@ -43,7 +43,7 @@ bool UETMCampaignFlow::SkipEnding()
 
 bool UETMCampaignFlow::ReturnToTitle()
 {
-	if (Stage != EETMFlowStage::CampaignResults && Stage != EETMFlowStage::Practice) return false;
+	if (!CanReturnToTitle()) return false;
 	BeginTransition(EETMFlowStage::Title, 0);
 	return true;
 }

@@ -47,4 +47,6 @@ enum class ERigPauseMenuAction : uint8
 	Recenter,
 	/** B or Y: Forward re-anchor (P-11). */
 	ForwardReAnchor,
+	/** Either thumbstick click: leave for the main menu. The panel asks for a second click (T-0075). */
+	MainMenu,
 };

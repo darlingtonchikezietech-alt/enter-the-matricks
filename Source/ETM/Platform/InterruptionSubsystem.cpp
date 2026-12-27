@@ -1,4 +1,6 @@
 #include "Platform/InterruptionSubsystem.h"
+#include "Core/Flow/CampaignFlow.h"
+#include "Core/Flow/CampaignFlowSubsystem.h"
 #include "Core/Flow/ETMMenuPanel.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -81,7 +83,7 @@ void UETMInterruptionSubsystem::RemoveReason(EETMPauseReason Reason)
 {
 	if (!EnumHasAnyFlags(Reasons, Reason)) return;
 	Reasons &= ~Reason;
-	if (Reasons == EETMPauseReason::None && PlayState == EETMPlayState::Paused)
+	if (Reasons == EETMPauseReason::None && PlayState == EETMPlayState::Paused && !bLeaving)
 	{
 		// Never straight back into combat: an explicit countdown first (bible section 11).
 		CountdownRemaining = CountdownSeconds;
@@ -95,6 +97,8 @@ void UETMInterruptionSubsystem::RemoveReason(EETMPauseReason Reason)
 
 void UETMInterruptionSubsystem::ToggleMenuPause()
 {
+	if (bLeaving) return;
+	bConfirmingMainMenu = false;
 	if (HasReason(EETMPauseReason::Menu)) ResumeFromMenu(); else OpenPauseMenu();
 }
 
@@ -119,6 +123,7 @@ void UETMInterruptionSubsystem::UpdatePausePanel()
 		if (IsValid(PausePanel)) PausePanel->Destroy();
 		PausePanel = nullptr;
 		PanelStatus.Reset();
+		bConfirmingMainMenu = false;
 		ShownCountdownSeconds = -1;
 		return;
 	}
@@ -134,9 +139,14 @@ void UETMInterruptionSubsystem::UpdatePausePanel()
 	}
 
 	const FString Choices = TEXT("A / X    Recenter\nB / Y    Forward re-anchor");
+	const UETMCampaignFlow* Flow = UETMCampaignFlowSubsystem::FindFlow(this);
 	FString Title;
 	FString Body;
-	if (PlayState == EETMPlayState::Countdown)
+	if (bLeaving)
+	{
+		Title = TEXT("RETURNING TO MAIN MENU");
+	}
+	else if (PlayState == EETMPlayState::Countdown)
 	{
 		ShownCountdownSeconds = FMath::Max(1, FMath::CeilToInt(CountdownRemaining));
 		Title = FString::Printf(TEXT("RESUMING IN %d"), ShownCountdownSeconds);
@@ -160,13 +170,19 @@ void UETMInterruptionSubsystem::UpdatePausePanel()
 			Title = TEXT("PAUSED BY SYSTEM");
 			Body = TEXT("Close the system menu to continue\n") + Choices;
 		}
+		else if (bConfirmingMainMenu)
+		{
+			Title = TEXT("GO TO MAIN MENU?");
+			Body = TEXT("Your progress in this level will be lost\nStick click    Yes, main menu\nTrigger    No, go back");
+		}
 		else
 		{
 			Title = TEXT("PAUSED");
 			Body = TEXT("Trigger    Resume\n") + Choices;
+			if (Flow && Flow->CanReturnToTitle()) Body += TEXT("\nStick click    Main menu");
 		}
 	}
-	if (!PanelStatus.IsEmpty()) Body += TEXT("\n\n") + PanelStatus;
+	if (!PanelStatus.IsEmpty() && !bConfirmingMainMenu && !bLeaving) Body += TEXT("\n\n") + PanelStatus;
 	PausePanel->Setup(FText::FromString(Title), Body, {});
 
 	if (bNewPanel) PlacePausePanel();
@@ -197,6 +213,19 @@ void UETMInterruptionSubsystem::PlacePausePanel()
 
 void UETMInterruptionSubsystem::HandlePauseMenuAction(ERigPauseMenuAction Action)
 {
+	if (bLeaving || Action == ERigPauseMenuAction::None) return;
+	if (Action == ERigPauseMenuAction::MainMenu)
+	{
+		HandleMainMenuChoice();
+		return;
+	}
+	if (bConfirmingMainMenu)
+	{
+		// Any other button answers "no": back to the pause panel, without also resuming or recentring.
+		bConfirmingMainMenu = false;
+		UpdatePausePanel();
+		return;
+	}
 	switch (Action)
 	{
 	case ERigPauseMenuAction::Resume:
@@ -213,6 +242,24 @@ void UETMInterruptionSubsystem::HandlePauseMenuAction(ERigPauseMenuAction Action
 	}
 	UE_LOG(LogETM, Display, TEXT("Pause panel: %s"), *PanelStatus);
 	bReplacePanel = true; // the camera picks up the new origin on the next frame
+	UpdatePausePanel();
+}
+
+void UETMInterruptionSubsystem::HandleMainMenuChoice()
+{
+	UETMCampaignFlow* Flow = UETMCampaignFlowSubsystem::FindFlow(this);
+	// Only from the pause menu itself: not during the countdown, nor under a lost controller or system pause.
+	if (PlayState != EETMPlayState::Paused || Reasons != EETMPauseReason::Menu || !Flow || !Flow->CanReturnToTitle()) return;
+	if (!bConfirmingMainMenu)
+	{
+		bConfirmingMainMenu = true;
+	}
+	else if (Flow->ReturnToTitle())
+	{
+		bConfirmingMainMenu = false;
+		bLeaving = true; // the title's world brings its own, unpaused, subsystem
+		UE_LOG(LogETM, Display, TEXT("Pause panel: returning to the main menu"));
+	}
 	UpdatePausePanel();
 }
 

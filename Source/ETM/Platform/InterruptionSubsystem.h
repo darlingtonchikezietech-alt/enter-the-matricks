@@ -12,7 +12,8 @@
 // Pause panel (T-0059): while paused, a world-space panel floats in front of the player's head, naming the
 // reason and showing the countdown. The cannons cannot shoot while the world is paused, so its choices come
 // from the controller buttons (ARigPlayerController::OnPauseMenuAction): trigger resumes, A/X recenters,
-// B/Y Forward re-anchors (P-11).
+// B/Y Forward re-anchors (P-11), a thumbstick click leaves for the main menu after a second click (T-0075).
+// The world stays paused while the view fades out, so nothing can hit the player on the way.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -113,6 +114,8 @@ private:
 	UFUNCTION() void HandleMenuButton();
 	void UpdatePausePanel();
 	void PlacePausePanel();
+	/** Shows the main-menu question, or leaves if it is already showing. */
+	void HandleMainMenuChoice();
 
 	UPROPERTY(Transient) TObjectPtr<APlayerState> Pauser;
 	UPROPERTY(Transient) TWeakObjectPtr<class ARigPlayerController> BoundController;
@@ -120,6 +123,10 @@ private:
 	/** Result of the last recenter or re-anchor, shown on the panel until play resumes. */
 	FString PanelStatus;
 	int32 ShownCountdownSeconds = -1;
+	/** The panel is asking "return to main menu?"; any choice but a second click takes it back. */
+	bool bConfirmingMainMenu = false;
+	/** On the way to the main menu: the world stays paused until the title loads and further choices are ignored. */
+	bool bLeaving = false;
 	/** Re-place the panel next frame, once the camera has picked up a recenter. */
 	bool bReplacePanel = false;
 
