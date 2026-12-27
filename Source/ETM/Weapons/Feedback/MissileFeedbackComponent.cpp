@@ -23,10 +23,12 @@ UMissileFeedbackComponent::UMissileFeedbackComponent()
 	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> Emissive(TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
 	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Tone(TEXT("/Engine/EngineSounds/1kSineTonePing.1kSineTonePing"));
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Launch(TEXT("/Game/ETM/Audio/SFX/SFX_Launch.SFX_Launch"));
 	PodShape = Cube.Get();
 	FlashShape = Sphere.Get();
 	GlowMaterialBase = Emissive.Get();
 	ToneSound = Tone.Get();
+	LaunchSound = Launch.Get();
 }
 
 void UMissileFeedbackComponent::SetSources(UMissilePodComponent* InPod, UMissileLockComponent* InLock)
@@ -112,7 +114,7 @@ void UMissileFeedbackComponent::HandleLaunched(AETMMissile* Missile)
 		Flash->SetVisibility(true);
 	}
 	PlayHaptic(LaunchHapticAmplitude, LaunchHapticSeconds);
-	PlayTone(At, 1.f, 0.2f); // low whump
+	PlaySound(LaunchSound, At, 0.7f, 1.f); // five can overlap
 	AdvanceFeedback(0.f);
 	WakeUp();
 }
@@ -121,7 +123,7 @@ void UMissileFeedbackComponent::HandleDryFire()
 {
 	++DryClicks;
 	PlayHaptic(DryHapticAmplitude, DryHapticSeconds);
-	PlayTone(PodMesh ? PodMesh->GetComponentLocation() : GetComponentLocation(), 0.3f, 3.f); // dry click
+	PlaySound(ToneSound, PodMesh ? PodMesh->GetComponentLocation() : GetComponentLocation(), 0.7f, 3.f); // dry click
 	WakeUp();
 }
 
@@ -130,13 +132,13 @@ void UMissileFeedbackComponent::HandleLockChanged(AEnemyBase* LockedTarget)
 	if (!LockedTarget) return; // only acquiring a lock is announced
 	++LockPulses;
 	PlayHaptic(LockHapticAmplitude, LockHapticSeconds);
-	PlayTone(GetComponentLocation(), 0.4f, 1.6f); // high ping
+	PlaySound(ToneSound, GetComponentLocation(), 0.8f, 1.6f); // high ping
 	WakeUp();
 }
 
-void UMissileFeedbackComponent::PlayTone(const FVector& Location, float Volume, float Pitch) const
+void UMissileFeedbackComponent::PlaySound(USoundBase* Sound, const FVector& Location, float Volume, float Pitch) const
 {
-	if (ToneSound && GetWorld() && GetWorld()->bAllowAudioPlayback) UGameplayStatics::PlaySoundAtLocation(this, ToneSound, Location, Volume, Pitch);
+	if (Sound && GetWorld() && GetWorld()->bAllowAudioPlayback) UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, Volume, Pitch);
 }
 
 void UMissileFeedbackComponent::PlayHaptic(float Amplitude, float Duration)

@@ -72,7 +72,7 @@ private:
 	void UpdateDeath(float DeltaSeconds);
 	void HideAttack();
 	void ShowWarning(const TCHAR* Text);
-	void PlayTone(const FVector& Location, float Volume, float Pitch) const;
+	void PlaySound(USoundBase* Sound, const FVector& Location, float Volume, float Pitch) const;
 	FVector PlayerEye() const;
 	FVector ImpactPoint() const;
 	FVector PathPoint(float Progress) const;
@@ -82,6 +82,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> GlowBase;
 	UPROPERTY() TObjectPtr<UMaterialInterface> TextMaterial;
 	UPROPERTY() TObjectPtr<USoundBase> ToneSound;
+	UPROPERTY() TObjectPtr<USoundBase> BlastSound;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Charge;
 	/** The projectile first, then its shrinking tail. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Shot;

@@ -73,6 +73,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<UStaticMesh> FlashShape;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<UMaterialInterface> GlowMaterialBase;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<USoundBase> ToneSound;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<USoundBase> LaunchSound;
 
 protected:
 	virtual void BeginPlay() override;
@@ -83,7 +84,7 @@ private:
 	void Bind();
 	void PlayHaptic(float Amplitude, float Duration);
 	void StopHaptic();
-	void PlayTone(const FVector& Location, float Volume, float Pitch) const;
+	void PlaySound(USoundBase* Sound, const FVector& Location, float Volume, float Pitch) const;
 	void WakeUp();
 
 	UPROPERTY() TObjectPtr<UMissilePodComponent> Pod;
