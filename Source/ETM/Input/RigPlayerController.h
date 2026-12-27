@@ -53,6 +53,8 @@ public:
 	 * While the world is paused nothing reaches the pawn: the buttons drive the pause panel instead (T-0059).
 	 */
 	void ProcessRawInput(const ETMInput::FRawInput& Raw, float DeltaTime);
+	/** Stands in for the controllers every frame until unset. For the soak pilot (T-0024). */
+	void SetInputOverride(const TOptional<ETMInput::FRawInput>& Raw) { InputOverride = Raw; }
 
 	/** Menu button. The pause flow (T-0030) listens to this. */
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Input") FOnRigPauseRequested OnPauseRequested;
@@ -85,5 +87,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> MenuAction;
 
 	ETMInput::FRouter Router;
+	TOptional<ETMInput::FRawInput> InputOverride;
 	bool bWasPaused = false;
 };

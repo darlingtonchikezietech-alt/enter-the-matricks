@@ -140,6 +140,8 @@ void AXRSeatedRigPawn::Tick(float DeltaSeconds)
 	// Looking at a target never aims a cannon; only the controllers do (bible section 4).
 	UpdateCannonAim(LeftController, LeftCannon, LeftAimOffset);
 	UpdateCannonAim(RightController, RightCannon, RightAimOffset);
+	if (!AimOverride[0].IsNearlyZero()) LeftCannon->SetAimDirection(AimOverride[0]);
+	if (!AimOverride[1].IsNearlyZero()) RightCannon->SetAimDirection(AimOverride[1]);
 }
 
 void AXRSeatedRigPawn::UpdateCannonAim(const UMotionControllerComponent* Hand, UCannonComponent* Cannon, const FRotator& Offset) const

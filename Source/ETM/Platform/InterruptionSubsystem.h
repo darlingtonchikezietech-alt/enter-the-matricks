@@ -94,6 +94,9 @@ public:
 	/** A controller must be lost for this long before the game pauses. Prototype value. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ETM|Pause") float TrackingLossGraceSeconds = 0.3f;
 
+	/** Off only for unattended soak runs, where nobody holds the controllers (T-0024). */
+	bool bWatchTracking = true;
+
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Pause") FOnETMPlayStateChanged OnPlayStateChanged;
 
 	// ---- Pause panel (T-0059) ----

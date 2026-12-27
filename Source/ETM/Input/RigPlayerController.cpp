@@ -98,7 +98,7 @@ ETMInput::FRawInput ARigPlayerController::ReadRawInput() const
 void ARigPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
-	ProcessRawInput(ReadRawInput(), DeltaTime);
+	ProcessRawInput(InputOverride.IsSet() ? InputOverride.GetValue() : ReadRawInput(), DeltaTime);
 }
 
 void ARigPlayerController::ProcessRawInput(const ETMInput::FRawInput& Raw, float DeltaTime)

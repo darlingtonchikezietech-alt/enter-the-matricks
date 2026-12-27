@@ -363,7 +363,7 @@ void UETMInterruptionSubsystem::Tick(float DeltaTime)
 		if (FApp::HasVRFocus()) RemoveReason(EETMPauseReason::SystemFocus); else AddReason(EETMPauseReason::SystemFocus);
 	}
 	const AXRSeatedRigPawn* Rig = FindRig();
-	UpdateTrackingWatch(bHeadsetActive && Rig,
+	UpdateTrackingWatch(bHeadsetActive && Rig && bWatchTracking,
 		Rig && Rig->LeftController && Rig->LeftController->IsTracked(),
 		Rig && Rig->RightController && Rig->RightController->IsTracked(), DeltaTime);
 
