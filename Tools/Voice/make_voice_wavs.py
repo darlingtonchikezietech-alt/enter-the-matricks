@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "Source/ETM/Dialogue/DialogueModel.cpp"
 WATCHER = ROOT / "Source/ETM/Dialogue/DialogueSubsystem.cpp"
 RATE = 22050
+LOUDNESS = -14.0  # dB, average over the line
+CEILING = 0.92
 ROW = re.compile(r'\{ TEXT\("(\w+)"\),\s*([MR]), \w+,\s*[\d.]+f,\s*TEXT\("([^"]*)"\) \}')
 
 
@@ -62,8 +64,31 @@ def treat(samples, who):
     # Trim the silence the synthesiser leaves at both ends, then level.
     loud = [i for i, x in enumerate(samples) if abs(x) > 0.01]
     samples = samples[max(0, loud[0] - 400):loud[-1] + 1500]
-    peak = max(abs(x) for x in samples)
-    return [0.85 * x / peak for x in samples]
+    return level(samples)
+
+
+def decibels(samples):
+    return 20 * math.log10(math.sqrt(sum(x * x for x in samples) / len(samples)))
+
+
+def level(samples):
+    """Every line equally loud: turned up to LOUDNESS, with the peaks held under CEILING so nothing is clipped."""
+    block = RATE // 500  # 2 ms
+    gain = 10 ** ((LOUDNESS - decibels(samples)) / 20)
+    for _ in range(30):
+        peaks = [max(map(abs, samples[i:i + block])) * gain for i in range(0, len(samples), block)]
+        hold = [min(1.0, CEILING / max(max(peaks[max(0, i - 4):i + 5]), 1e-9)) for i in range(len(peaks))]
+        hold = [sum(hold[max(0, i - 3):i + 4]) / len(hold[max(0, i - 3):i + 4]) for i in range(len(hold))]
+        out = []
+        for i, x in enumerate(samples):
+            at = i / block
+            a, b = hold[int(at)], hold[min(int(at) + 1, len(hold) - 1)]
+            out.append(x * gain * (a + (b - a) * (at - int(at))))
+        short = LOUDNESS - decibels(out)
+        if abs(short) < 0.1:
+            break
+        gain *= 10 ** (short / 20)
+    return out
 
 
 def main():
@@ -81,10 +106,11 @@ def main():
             with wave.open(str(Path(temp) / f"{name}.wav")) as w:
                 raw = array.array("h", w.readframes(w.getnframes()))
             samples = treat([x / 32768 for x in raw], who)
+            assert max(map(abs, samples)) <= 1.0 and abs(decibels(samples) - LOUDNESS) < 0.5, f"{name}: {decibels(samples):.1f} dB"
             with wave.open(str(out / f"VO_{name}.wav"), "wb") as w:
                 w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)
                 w.writeframes(array.array("h", (int(32767 * x) for x in samples)).tobytes())
-            print(f"VO_{name}: {len(samples) / RATE:.1f} s")
+            print(f"VO_{name}: {len(samples) / RATE:.1f} s, {decibels(samples):.1f} dB")
 
 
 if __name__ == "__main__":
