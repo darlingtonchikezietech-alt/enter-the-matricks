@@ -64,6 +64,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|Feedback") int32 GetActiveImpactCount() const;
 	UFUNCTION(BlueprintPure, Category = "ETM|Feedback") FCannonHapticPulse GetLastHaptic() const { return LastHaptic; }
 	UFUNCTION(BlueprintPure, Category = "ETM|Feedback") int32 GetReportsPlayed() const { return ReportsPlayed; }
+	USoundBase* GetLastReport() const { return LastReport; }
 	/** Visual components created at BeginPlay. Flat during play means nothing is allocated per shot. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Feedback") int32 GetCreatedVisualCount() const { return CreatedVisualCount; }
 	/** The visible part of tracer Index, in world space. Returns false if that tracer is idle. */
@@ -112,7 +113,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<UStaticMesh> FlashMesh;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<UStaticMesh> TracerMesh;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<UMaterialInterface> DischargeMaterial;
+	/** The first shot of a trigger pull. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<USoundBase> FireSound;
+	/** Taken in turn while the trigger is held. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TArray<TObjectPtr<USoundBase>> HeldFireSounds;
+	/** A shot sooner than this after the last one belongs to the same burst. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets", meta = (ClampMin = "0", Units = "s")) float HeldFireSeconds = 0.2f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") float FireSoundPitch = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<USoundBase> OverheatSound;
 
@@ -162,5 +168,7 @@ private:
 	int32 NextTracer = 0;
 	int32 NextImpact = 0;
 	int32 ReportsPlayed = 0;
+	double LastReportTime = 0.0;
+	UPROPERTY() TObjectPtr<USoundBase> LastReport;
 	int32 CreatedVisualCount = 0;
 };

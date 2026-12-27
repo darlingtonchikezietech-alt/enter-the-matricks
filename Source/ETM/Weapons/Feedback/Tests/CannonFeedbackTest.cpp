@@ -259,6 +259,25 @@ bool FETMFeedbackSoundsTest::RunTest(const FString&)
 		if (TestNotNull(Sound.Key, Sound.Value)) TestEqual(Sound.Key, Sound.Value->GetName(), FString(Sound.Key));
 	}
 	TestEqual(TEXT("Shots are not pitched down"), Gun->FireSoundPitch, 1.f);
+
+	// A tap plays the single shot; the rounds that follow at once go through the four others in turn.
+	FTestWorld W;
+	W.MakeCannon();
+	TestEqual(TEXT("Four takes for rapid fire"), W.Feedback->HeldFireSounds.Num(), 4);
+	W.FireOnce();
+	TestTrue(TEXT("First round: the single shot"), W.Feedback->GetLastReport() == W.Feedback->FireSound);
+	TSet<USoundBase*> Heard;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		W.Cannon->ResetHeat();
+		W.FireOnce();
+		Heard.Add(W.Feedback->GetLastReport());
+	}
+	TestTrue(TEXT("Then each of the others"), Heard.Num() == 4 && !Heard.Contains(nullptr) && !Heard.Contains(W.Feedback->FireSound));
+	W.World->TimeSeconds += 1.0;
+	W.Cannon->ResetHeat();
+	W.FireOnce();
+	TestTrue(TEXT("After a pause: the single shot again"), W.Feedback->GetLastReport() == W.Feedback->FireSound);
 	return true;
 }
 

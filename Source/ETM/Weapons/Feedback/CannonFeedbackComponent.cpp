@@ -22,12 +22,17 @@ UCannonFeedbackComponent::UCannonFeedbackComponent()
 	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
 	static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> Emissive(TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
 	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Report(TEXT("/Game/ETM/Audio/SFX/SFX_Shot.SFX_Shot"));
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Held2(TEXT("/Game/ETM/Audio/SFX/SFX_Shot2.SFX_Shot2"));
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Held3(TEXT("/Game/ETM/Audio/SFX/SFX_Shot3.SFX_Shot3"));
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Held4(TEXT("/Game/ETM/Audio/SFX/SFX_Shot4.SFX_Shot4"));
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Held5(TEXT("/Game/ETM/Audio/SFX/SFX_Shot5.SFX_Shot5"));
 	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Overheat(TEXT("/Game/ETM/Audio/SFX/SFX_Overheat.SFX_Overheat"));
 	BarrelMesh = Cylinder.Get();
 	TracerMesh = Cylinder.Get();
 	FlashMesh = Cone.Get();
 	DischargeMaterial = Emissive.Get();
 	FireSound = Report.Get();
+	HeldFireSounds = { Held2.Get(), Held3.Get(), Held4.Get(), Held5.Get() };
 	OverheatSound = Overheat.Get();
 	(void)Sphere; // impact flashes use FlashMesh scaled round; Sphere is kept loaded for art swaps
 }
@@ -167,7 +172,12 @@ void UCannonFeedbackComponent::HandleShot(const FCannonShot& Shot)
 	// 7: report.
 	if (FireSound)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, FireSound, Shot.MuzzleLocation, 1.f, FireSoundPitch);
+		// Rapid fire goes round several takes, so it does not sound like one sample repeated.
+		const double Now = GetWorld()->GetTimeSeconds();
+		const bool bHeld = HeldFireSounds.Num() > 0 && ReportsPlayed > 0 && Now - LastReportTime < HeldFireSeconds;
+		LastReport = bHeld ? HeldFireSounds[ReportsPlayed % HeldFireSounds.Num()] : FireSound;
+		LastReportTime = Now;
+		UGameplayStatics::PlaySoundAtLocation(this, LastReport, Shot.MuzzleLocation, 1.f, FireSoundPitch);
 		++ReportsPlayed;
 	}
 
