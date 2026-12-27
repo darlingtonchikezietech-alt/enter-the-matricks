@@ -2,6 +2,7 @@
 #include "Bosses/Gatebreaker/Gatebreaker.h"
 #include "Combat/DefenseComponent.h"
 #include "Combat/IntegrityComponent.h"
+#include "Enemies/Archetypes/Siphon.h"
 #include "Enemies/Base/EnemyBase.h"
 #include "Objectives/MissionObjective.h"
 #include "Objectives/MissionStateSubsystem.h"
@@ -21,6 +22,12 @@ namespace
 	const FVector RigBarSize(3.f, 40.f, 3.f);    // across the frame
 	const FVector BraceBarSize(3.f, 14.f, 2.f);
 	const FRotator FaceTheSeat(0.f, 180.f, 0.f); // text and bars face back toward the seated player
+}
+
+namespace
+{
+	/** Stands in for a countdown on a draining Siphon: later than any real attack, so those rank first. */
+	constexpr float DrainWarningRank = 1000.f;
 }
 
 UHUDPresenterComponent::UHUDPresenterComponent()
@@ -342,6 +349,13 @@ void UHUDPresenterComponent::AdvanceHud(float DeltaTime)
 		if (Warning.Source.IsValid()) Ranked.Add({ Warning.Source.Get(), Warning.Remaining, Warning.bTargetsRig });
 	}
 	Warnings.RemoveAll([](const FActiveWarning& W) { return !W.Source.IsValid(); });
+	// A latched Siphon drains with no further telegraph, so it keeps a marker (and edge arrow) until it lets go.
+	// It has no countdown and ranks after every incoming attack.
+	for (const TWeakObjectPtr<AEnemyBase>& Bound : BoundEnemies)
+	{
+		const ASiphon* Siphon = Cast<ASiphon>(Bound.Get());
+		if (Siphon && Siphon->IsDraining() && Siphon->GetState() == EEnemyState::Approaching) Ranked.Add({ Siphon, DrainWarningRank, false });
+	}
 	Ranked = ETMHud::RankWarnings(MoveTemp(Ranked), WarningSlots.Num());
 	for (int32 Index = 0; Index < WarningSlots.Num(); ++Index)
 	{
@@ -357,7 +371,8 @@ void UHUDPresenterComponent::AdvanceHud(float DeltaTime)
 		Slot.Source = Source;
 		const FVector At = Source->GetActorLocation() + FVector(0.f, 0.f, MarkerHeightAboveSource);
 		Slot.Label->SetWorldLocationAndRotation(At, (Head - At).Rotation());
-		Slot.Label->SetText(FText::FromString(FString::Printf(TEXT("! %.1f"), Ranked[Index].Remaining)));
+		Slot.Label->SetText(FText::FromString(Ranked[Index].Remaining >= DrainWarningRank
+			? FString(TEXT("! DRAIN")) : FString::Printf(TEXT("! %.1f"), Ranked[Index].Remaining)));
 		Slot.Label->SetVisibility(true);
 
 		// Off-view source: an arrow on a ring 60 cm in front of the head, pointing toward it.
@@ -387,9 +402,9 @@ void UHUDPresenterComponent::AdvanceHud(float DeltaTime)
 		Slot.Label->SetText(FText::FromString(FString::Printf(TEXT("[ OPEN %.1f ]"), BossWindows[Index].Remaining)));
 	}
 
-	// Secondary text gives way to any critical warning (bible section 11).
+	// Secondary text gives way to any critical warning (bible section 11). A long drain is not one, or it would hide text for minutes.
 	Secondary.Advance(DeltaTime);
-	if (SecondaryLine) SecondaryLine->SetVisibility(Secondary.IsVisible(Ranked.Num() > 0));
+	if (SecondaryLine) SecondaryLine->SetVisibility(Secondary.IsVisible(Warnings.Num() > 0));
 }
 
 void UHUDPresenterComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
