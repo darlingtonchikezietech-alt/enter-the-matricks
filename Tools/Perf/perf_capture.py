@@ -23,6 +23,7 @@ BUDGET_MEMORY_MB = 1.8 * 1024
 # The bible gives no number for these two; they are this tool's reading of it.
 MISSED_LIMIT_PERCENT = 1.0    # "stable native 72 Hz"
 GROWTH_LIMIT_MB = 60.0        # "no progressive memory growth", over a whole soak
+UNLOCK_MINUTES = 30
 WARM_UP_SECONDS = 30          # loading and shader warm-up, left out of the frame numbers
 
 
@@ -77,7 +78,8 @@ def read_frames(path):
     path = Path(path)
     opener = gzip.open if path.suffix == ".gz" else open
     wanted = {"FrameTime": "frame", "GameThreadTime": "game", "RenderThreadTime": "render", "RHIThreadTime": "rhi",
-              "GPUTime": "gpu", "RHI/DrawCalls": "draws", "RHI/PrimitivesDrawn": "triangles"}
+              "GPUTime": "gpu", "RHI/DrawCalls": "draws", "RHI/PrimitivesDrawn": "triangles",
+              "Exclusive/GameThread/WorldTickMisc": "wait"}
     columns, frames = {}, []
     try:
         with opener(path, "rt", encoding="utf-8", errors="replace", newline="") as handle:
@@ -96,6 +98,9 @@ def read_frames(path):
                         frame[key] = float(row[index])
                     except (IndexError, ValueError):
                         pass
+                # Unreal counts the wait for the headset's next frame (xrWaitFrame, inside WorldTickMisc) as game thread work.
+                if "game" in frame:
+                    frame["game"] = max(0.0, frame["game"] - frame.pop("wait", 0.0))
                 if "frame" in frame:
                     frames.append(frame)
     except (EOFError, OSError, csv.Error) as error:
@@ -188,12 +193,12 @@ def write_report(folder, summary, build):
               "", "| Check | Measured | Budget | Result |", "|---|---|---|---|"]
     lines += [f"| {c['name']} | {c['value']} | {c['limit']} | {c['result']} |" for c in summary["checks"]]
     lines += ["", "\\* The bible gives no number for this one; the limit is this tool's (see README).", "",
-              f"- CPU is the slowest of the game, render and RHI threads in each of {summary['frames']} frames.",
+              f"- CPU is the slowest of the game, render and RHI threads in each of {summary['frames']} frames. The game thread's wait for the headset is not counted.",
               f"- GPU: {summary['gpu_source']}.",
               f"- Average {summary['fps_average']} FPS; {summary['missed_frames']} missed frames over {summary['headset_seconds']} s.",
               f"- Hottest: chip {summary['soc_peak_c']} C, skin {summary['skin_peak_c']} C, battery {summary['battery_peak_c']} C.",
-              f"- Draw calls p95 {summary['draw_calls_p95']} (target 120, look into it above 150); triangles p95 {summary['triangles_p95']}"
-              " (target 300,000). Unreal's own counters, for information.",
+              ("- Draw calls: this build does not count them." if summary["draw_calls_p95"] is None else f"- Draw calls p95 {summary['draw_calls_p95']} (target 120, look into it above 150); triangles p95 {summary['triangles_p95']}"
+              " (target 300,000). Unreal's own counters, for information."),
               f"- The first {WARM_UP_SECONDS} s are left out of the frame numbers.",
               "- Raw data: vrapi.log, frames.csv(.gz), memory.csv, thermal.csv, game.log.", ""]
     (folder / "report.md").write_text("\n".join(lines), encoding="utf-8")
@@ -244,7 +249,10 @@ class Device:
         return "mWakefulness=Awake" in self.shell("dumpsys power | grep mWakefulness=")
 
     def in_front(self):
-        return PACKAGE in self.shell("dumpsys activity activities | grep topResumedActivity")
+        return PACKAGE in self.shell("dumpsys activity activities | grep topResumedActivity") and not self.locked()
+
+    def locked(self):
+        return "vrlockscreen" in self.shell("dumpsys window | grep mCurrentFocus")
 
 
 def find_adb():
@@ -296,6 +304,14 @@ def capture(args):
     try:
         if not device.awake():
             sys.exit("The headset is asleep. Put it on, or pass --keep-awake to run it on a desk.")
+        if device.locked():
+            print(f"The headset is locked. Unlock it within {UNLOCK_MINUTES} minutes and the run starts by itself.")
+            give_up = time.time() + UNLOCK_MINUTES * 60
+            while device.locked():
+                if time.time() > give_up:
+                    sys.exit("The headset was not unlocked in time.")
+                time.sleep(3)
+            time.sleep(5)
         if not device.pid() or not device.in_front():
             device.shell(f"am start -n {ACTIVITY}")
             for _ in range(30):
