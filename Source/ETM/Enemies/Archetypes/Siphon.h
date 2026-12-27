@@ -37,7 +37,8 @@ public:
 	/** Drain is applied in pulses rather than every frame, so damage events stay readable. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Siphon|Prototype") float DrainPulseSeconds = 0.25f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Siphon|Prototype") float MoveSpeed = 200.f;
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Siphon|Prototype") float LatchRange = 180.f;
+	/** Close enough to climb onto the equipment (90 cm high) and latch on top: stopping short hid it behind, unseen and out of reach (T-0069). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Siphon|Prototype") float LatchRange = 60.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Siphon") TObjectPtr<USoundBase> DrainSound;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|Siphon") TObjectPtr<UStaticMeshComponent> Body;
