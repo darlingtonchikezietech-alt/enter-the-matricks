@@ -1,5 +1,5 @@
 // AETMMissile: one guided missile from a cannon's pod (P-35, T-0062).
-// Flies at 25 m/s along the barrel; with a locked target it turns toward it at a limited rate, so the flight
+// Flies at 50 m/s along the barrel; with a locked target it turns toward it at a limited rate, so the flight
 // reads as a curve. Detonates on hitting an enemy or world geometry, or after 60 m. The blast does 300 to an
 // enemy it hits directly (weak point x2, armour and immunity as for cannon shots) and 120 splash with linear
 // falloff to every other enemy within 3 m. It only ever damages enemies: never the rig or the objective.
@@ -44,8 +44,8 @@ public:
 	/** The enemy the missile struck directly, if any (valid after detonation). */
 	UFUNCTION(BlueprintPure, Category = "ETM|Missile") AActor* GetDirectHitActor() const { return DirectHitActor.Get(); }
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float SpeedCmPerSec = 2500.f;       // 25 m/s
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float MaxTurnDegPerSec = 150.f;     // about a 9.5 m turn radius
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float SpeedCmPerSec = 5000.f;       // 50 m/s (P-35 had 25; owner headset request)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float MaxTurnDegPerSec = 300.f;     // about a 9.5 m turn radius: scale it with the speed
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float MaxRangeCm = 6000.f;          // 60 m
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float DirectDamage = 300.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile") float SplashDamage = 120.f;
@@ -60,8 +60,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|Missile") bool IsBodyVisible() const;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile|Look") FLinearColor GlowColor = FLinearColor(1.f, 0.45f, 0.1f);
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile|Look", meta = (ClampMin = "2", ClampMax = "24")) int32 TrailPuffs = 12;
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile|Look") float TrailSpacingSeconds = 0.03f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile|Look", meta = (ClampMin = "2", ClampMax = "24")) int32 TrailPuffs = 16;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile|Look") float TrailSpacingSeconds = 0.02f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile|Look") float TrailLifeSeconds = 0.35f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile|Look") float TrailPuffCm = 22.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Missile|Look") TObjectPtr<USoundBase> BlastSound;

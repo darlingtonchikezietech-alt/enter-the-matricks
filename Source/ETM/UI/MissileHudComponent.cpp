@@ -9,9 +9,8 @@
 
 namespace
 {
-	const FColor PodColour(255, 214, 150);     // emergency amber, as the rest of the HUD (bible section 12)
-	const FColor BuildingColour(255, 190, 60); // a lock building
-	const FColor LockedColour(255, 70, 50);    // locked: also says "LOCK"
+	// One colour per arm (T-0073). Both stay clear of the arena's amber and red; the text also says L or R.
+	const FColor ArmColours[2] = { FColor(40, 220, 255), FColor(255, 50, 210) }; // left cyan, right magenta
 }
 
 UMissileHudComponent::UMissileHudComponent()
@@ -25,7 +24,7 @@ void UMissileHudComponent::BeginPlay()
 	SetupHud();
 }
 
-UTextRenderComponent* UMissileHudComponent::MakeText(const TCHAR* Name, USceneComponent* Parent, const FVector& Location, float Size, bool bWorldSpace)
+UTextRenderComponent* UMissileHudComponent::MakeText(const TCHAR* Name, USceneComponent* Parent, const FVector& Location, float Size, const FColor& Colour, bool bWorldSpace)
 {
 	UTextRenderComponent* Text = NewObject<UTextRenderComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UTextRenderComponent::StaticClass(), Name));
 	Text->SetupAttachment(Parent);
@@ -38,7 +37,7 @@ UTextRenderComponent* UMissileHudComponent::MakeText(const TCHAR* Name, USceneCo
 	Text->SetWorldSize(Size);
 	Text->SetHorizontalAlignment(EHTA_Center);
 	Text->SetVerticalAlignment(EVRTA_TextCenter);
-	Text->SetTextRenderColor(PodColour);
+	Text->SetTextRenderColor(Colour);
 	Text->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Text->SetCastShadow(false);
 	Text->RegisterComponent();
@@ -55,9 +54,9 @@ void UMissileHudComponent::SetupHud()
 	{
 		UCannonComponent* Cannon = i == 0 ? Rig->LeftCannon.Get() : Rig->RightCannon.Get();
 		FArm& Arm = Arms[i];
-		Arm.PodText = MakeText(TEXT("HudMissilePod"), Cannon, PodTextOnCannon, 4.f, false);
+		Arm.PodText = MakeText(TEXT("HudMissilePod"), Cannon, PodTextOnCannon, 4.f, ArmColours[i], false);
 		Arm.PodText->SetRelativeRotation(FRotator(30.f, 180.f, 0.f)); // tilted up toward the player's eyes
-		Arm.Reticle = MakeText(TEXT("HudMissileReticle"), this, FVector::ZeroVector, 30.f, true);
+		Arm.Reticle = MakeText(TEXT("HudMissileReticle"), this, FVector::ZeroVector, 30.f, ArmColours[i], true);
 		Arm.Reticle->SetVisibility(false);
 	}
 	AdvanceHud();
@@ -82,15 +81,14 @@ void UMissileHudComponent::UpdateArm(FArm& Arm, bool bLeft, const FVector& Head)
 	const UMissilePodComponent* Pod = bLeft ? Rig->LeftMissilePod.Get() : Rig->RightMissilePod.Get();
 	const UMissileLockComponent* Lock = bLeft ? Rig->LeftMissileLock.Get() : Rig->RightMissileLock.Get();
 
-	// Pod count, with the countdown to the next missile while one is coming back.
+	// Pod count, with the countdown until it is full again.
 	if (Pod && Arm.PodText)
 	{
 		// An empty pod says so in words, not only with a zero (T-0064).
 		FString Text = Pod->GetMissileCount() > 0 ? FString::Printf(TEXT("MSL %d"), Pod->GetMissileCount()) : FString(TEXT("EMPTY"));
 		if (Pod->GetMissileCount() < Pod->GetCapacity())
 		{
-			const float Left = (1.f - Pod->GetReloadProgress()) * Pod->ReloadSeconds;
-			Text += FString::Printf(TEXT("  +%ds"), FMath::CeilToInt(Left - 0.01f));
+			Text += FString::Printf(TEXT("  +%ds"), FMath::CeilToInt(Pod->GetReloadSecondsLeft() - 0.01f));
 		}
 		if (Text != Arm.PodString)
 		{
@@ -99,7 +97,7 @@ void UMissileHudComponent::UpdateArm(FArm& Arm, bool bLeft, const FVector& Head)
 		}
 	}
 
-	// Lock reticle on the enemy being locked: brackets close in with progress, "[LOCK]" when locked.
+	// Lock reticle on the enemy being locked: brackets close in with progress, "[L LOCK]" or "[R LOCK]" when locked.
 	AEnemyBase* Target = Lock ? Lock->GetCandidate() : nullptr;
 	const bool bShow = Target && Arm.Reticle;
 	if (bShow)
@@ -109,7 +107,7 @@ void UMissileHudComponent::UpdateArm(FArm& Arm, bool bLeft, const FVector& Head)
 		FString Text;
 		if (bLocked)
 		{
-			Text = TEXT("[LOCK]");
+			Text = bLeft ? TEXT("[L LOCK]") : TEXT("[R LOCK]");
 		}
 		else
 		{
@@ -120,7 +118,6 @@ void UMissileHudComponent::UpdateArm(FArm& Arm, bool bLeft, const FVector& Head)
 		{
 			Arm.ReticleString = Text;
 			Arm.Reticle->SetText(FText::FromString(Text));
-			Arm.Reticle->SetTextRenderColor(bLocked ? LockedColour : BuildingColour);
 		}
 		// Both arms on one enemy: the left reticle sits a little higher so the two never overlap.
 		FVector Centre = Target->GetAimPoint();
@@ -141,6 +138,18 @@ void UMissileHudComponent::UpdateArm(FArm& Arm, bool bLeft, const FVector& Head)
 FString UMissileHudComponent::GetPodText(bool bLeft) const { return Arms[bLeft ? 0 : 1].PodString; }
 FString UMissileHudComponent::GetReticleText(bool bLeft) const { return Arms[bLeft ? 0 : 1].ReticleString; }
 bool UMissileHudComponent::IsReticleShown(bool bLeft) const { return Arms[bLeft ? 0 : 1].bReticleShown; }
+
+FColor UMissileHudComponent::GetPodColour(bool bLeft) const
+{
+	const FArm& Arm = Arms[bLeft ? 0 : 1];
+	return Arm.PodText ? Arm.PodText->TextRenderColor : FColor::Black;
+}
+
+FColor UMissileHudComponent::GetReticleColour(bool bLeft) const
+{
+	const FArm& Arm = Arms[bLeft ? 0 : 1];
+	return Arm.Reticle ? Arm.Reticle->TextRenderColor : FColor::Black;
+}
 
 FVector UMissileHudComponent::GetReticleLocation(bool bLeft) const
 {

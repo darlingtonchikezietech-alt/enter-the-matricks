@@ -6,15 +6,23 @@
 
 namespace ETMMissile
 {
-	/** A pod holds Capacity missiles and refills one every ReloadSeconds, whatever the cannon's heat. */
+	/**
+	 * A pod holds Capacity missiles, whatever the cannon's heat. The whole pod comes back at once:
+	 * ReloadSeconds after the last shot while some are left, or EmptyReloadSeconds once run empty (T-0073, T-0076).
+	 * Every shot restarts the wait, so firing without a pause always runs the pod down.
+	 */
 	struct FPod
 	{
-		int32 Capacity = 2;
-		float ReloadSeconds = 7.f;
-		int32 Count = 2;
-		float ReloadTimer = 0.f; // time spent on the missile being reloaded
+		int32 Capacity = 5;
+		float ReloadSeconds = 4.f;
+		float EmptyReloadSeconds = 5.f;
+		int32 Count = 5;
+		float ReloadTimer = 0.f; // time spent on the reload in progress
 
-		/** Returns true when a missile was added this step. */
+		/** How long the reload in progress takes. */
+		float GetReloadDuration() const { return Count <= 0 ? EmptyReloadSeconds : ReloadSeconds; }
+
+		/** Returns true when missiles were added this step. */
 		bool Step(float Dt)
 		{
 			if (Count >= Capacity)
@@ -23,10 +31,9 @@ namespace ETMMissile
 				return false;
 			}
 			ReloadTimer += Dt;
-			if (ReloadTimer < ReloadSeconds) return false;
-			ReloadTimer -= ReloadSeconds;
-			++Count;
-			if (Count >= Capacity) ReloadTimer = 0.f;
+			if (ReloadTimer < GetReloadDuration()) return false;
+			Count = Capacity;
+			ReloadTimer = 0.f;
 			return true;
 		}
 
@@ -34,14 +41,13 @@ namespace ETMMissile
 		bool TryFire()
 		{
 			if (Count <= 0) return false;
-			// A full pod starts its reload when the first missile leaves; a part-full one keeps its progress.
-			if (Count >= Capacity) ReloadTimer = 0.f;
 			--Count;
+			ReloadTimer = 0.f; // every shot restarts the wait
 			return true;
 		}
 
-		/** 0 to 1 progress on the missile being reloaded; 0 when full. */
-		float GetReloadProgress() const { return Count >= Capacity ? 0.f : FMath::Clamp(ReloadTimer / FMath::Max(0.01f, ReloadSeconds), 0.f, 1.f); }
+		/** 0 to 1 progress on the reload in progress; 0 when full. */
+		float GetReloadProgress() const { return Count >= Capacity ? 0.f : FMath::Clamp(ReloadTimer / FMath::Max(0.01f, GetReloadDuration()), 0.f, 1.f); }
 	};
 
 	/** Turns Direction toward Desired by at most MaxTurnDegPerSec * Dt degrees. Both are unit vectors. */
