@@ -7,6 +7,8 @@
 #include "UI/HUDPresenterComponent.h"
 #include "UI/HudModel.h"
 #include "UI/MissileHudComponent.h"
+#include "Weapons/Feedback/MissileFeedbackComponent.h"
+#include "Camera/CameraComponent.h"
 #include "Weapons/MissileLockComponent.h"
 #include "Weapons/MissilePodComponent.h"
 #include "Weapons/ETMMissile.h"
@@ -311,6 +313,74 @@ bool FETMMissileHudTest::RunTest(const FString&)
 	W.Rig->RightMissileLock->AdvanceLock(Frame72);
 	MissileHud->AdvanceHud();
 	TestFalse(TEXT("Reticle goes when the target dies"), MissileHud->IsReticleShown(false));
+	return true;
+}
+
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMMissileFeedbackTest, "ETM.Weapons.Missile.Feedback", ETMHudTestFlags)
+bool FETMMissileFeedbackTest::RunTest(const FString&)
+{
+	FTestWorld W;
+	UMissileFeedbackComponent* Right = W.Rig->RightMissileFeedback;
+	UMissileFeedbackComponent* Left = W.Rig->LeftMissileFeedback;
+	TestTrue(TEXT("Rig has feedback on both arms"), Right && Left);
+	if (!Right || !Left) return false;
+	TestNotNull(TEXT("Each arm shows a launcher pod"), Right->GetPodMesh());
+	TestTrue(TEXT("Pods sit on the outside of each housing"),
+		Right->GetPodMesh()->GetRelativeLocation().Y > 0.f && Left->GetPodMesh()->GetRelativeLocation().Y < 0.f);
+	const FTransform CameraBefore = W.Rig->Camera->GetComponentTransform();
+
+	// Launch: flash, pod kick, strong haptic on the right hand only.
+	TestTrue(TEXT("Right missile fires"), W.Rig->FireMissile(false));
+	TestEqual(TEXT("Launch shown once"), Right->GetLaunchesShown(), 1);
+	TestTrue(TEXT("Launch flash visible"), Right->IsLaunchFlashVisible());
+	TestTrue(TEXT("Pod kicks back"), Right->GetPodRecoilCm() > 5.f);
+	TestTrue(TEXT("Strong launch haptic on the right hand"), Right->GetLastHaptic().Amplitude >= 0.99f && !Right->GetLastHaptic().bLeftHand);
+	TestEqual(TEXT("Left arm untouched"), Left->GetLaunchesShown(), 0);
+	for (int i = 0; i < 36; ++i) Right->AdvanceFeedback(Frame72);
+	TestFalse(TEXT("Flash gone after 0.5 s"), Right->IsLaunchFlashVisible());
+	TestEqual(TEXT("Pod back in place"), Right->GetPodRecoilCm(), 0.f);
+	TestTrue(TEXT("No camera motion"), W.Rig->Camera->GetComponentTransform().Equals(CameraBefore, 0.01f));
+
+	// Empty pod: a click and a light tick; the HUD says EMPTY.
+	W.Rig->FireMissile(false);
+	TestFalse(TEXT("Empty pod fires nothing"), W.Rig->FireMissile(false));
+	TestEqual(TEXT("Dry fire clicks"), Right->GetDryClicks(), 1);
+	TestTrue(TEXT("Dry fire haptic is light"), Right->GetLastHaptic().Amplitude < 0.5f);
+	W.Rig->MissileHud->SetupHud();
+	W.Rig->MissileHud->AdvanceHud();
+	TestTrue(TEXT("HUD says EMPTY"), W.Rig->MissileHud->GetPodText(false).StartsWith(TEXT("EMPTY")));
+
+	// Lock acquired: a short tick on that hand.
+	AShardling* Enemy = W.World->SpawnActor<AShardling>(FVector(1500.f, -300.f, 0.f), FRotator::ZeroRotator);
+	Enemy->Activate(FTransform(FRotator(0.f, 180.f, 0.f), FVector(1500.f, -300.f, 0.f)));
+	UCannonComponent* LeftCannon = W.Rig->LeftCannon;
+	LeftCannon->SetAimDirection((Enemy->GetComponentsBoundingBox(false).GetCenter() - LeftCannon->GetMuzzleLocation()).GetSafeNormal());
+	LeftCannon->AdvanceCannon(1.f);
+	for (int i = 0; i < 40; ++i) W.Rig->LeftMissileLock->AdvanceLock(Frame72);
+	TestTrue(TEXT("Left arm locked"), W.Rig->LeftMissileLock->IsLocked());
+	TestEqual(TEXT("Lock acquired pulses once"), Left->GetLockPulses(), 1);
+	TestTrue(TEXT("Lock pulse on the left hand"), Left->GetLastHaptic().bLeftHand && Left->GetLastHaptic().Amplitude > 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMMissileTrailTest, "ETM.Weapons.Missile.Trail", ETMHudTestFlags)
+bool FETMMissileTrailTest::RunTest(const FString&)
+{
+	FTestWorld W;
+	AETMMissile* Missile = W.World->SpawnActor<AETMMissile>(FVector(0.f, 0.f, 200.f), FRotator::ZeroRotator);
+	if (!Missile) return false;
+	Missile->Launch(FVector::ForwardVector, nullptr);
+	TestTrue(TEXT("Body glows while flying"), Missile->IsBodyVisible());
+	TestTrue(TEXT("Body lies along the flight"), Missile->GetActorForwardVector().Equals(FVector::ForwardVector, 0.01f));
+	for (int i = 0; i < 18; ++i)
+	{
+		Missile->AdvanceFlight(Frame72);
+		Missile->AdvanceTrail(Frame72);
+	}
+	const int32 Flying = Missile->GetVisibleTrailCount();
+	TestTrue(TEXT("A trail follows the missile"), Flying >= 5);
+	TestTrue(TEXT("The trail stays within its pool"), Flying <= Missile->TrailPuffs);
 	return true;
 }
 

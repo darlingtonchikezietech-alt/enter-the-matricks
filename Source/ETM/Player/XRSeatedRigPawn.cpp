@@ -12,6 +12,7 @@
 #include "Weapons/MissileLockComponent.h"
 #include "Weapons/MissilePodComponent.h"
 #include "UI/MissileHudComponent.h"
+#include "Weapons/Feedback/MissileFeedbackComponent.h"
 #include "UI/HUDPresenterComponent.h"
 #include "Save/ETMSaveStore.h"
 #include "Combat/DefenseComponent.h"
@@ -82,6 +83,14 @@ AXRSeatedRigPawn::AXRSeatedRigPawn()
 	RightMissilePod = CreateDefaultSubobject<UMissilePodComponent>(TEXT("RightMissilePod"));
 	RightMissilePod->SetCannon(RightCannon);
 	RightMissilePod->SetLock(RightMissileLock);
+	LeftMissileFeedback = CreateDefaultSubobject<UMissileFeedbackComponent>(TEXT("LeftMissileFeedback"));
+	LeftMissileFeedback->SetupAttachment(LeftCannon);
+	LeftMissileFeedback->bLeftHand = true;
+	LeftMissileFeedback->SetSources(LeftMissilePod, LeftMissileLock);
+	RightMissileFeedback = CreateDefaultSubobject<UMissileFeedbackComponent>(TEXT("RightMissileFeedback"));
+	RightMissileFeedback->SetupAttachment(RightCannon);
+	RightMissileFeedback->bLeftHand = false;
+	RightMissileFeedback->SetSources(RightMissilePod, RightMissileLock);
 	MissileHud = CreateDefaultSubobject<UMissileHudComponent>(TEXT("MissileHud"));
 	MissileHud->SetupAttachment(RootComponent);
 

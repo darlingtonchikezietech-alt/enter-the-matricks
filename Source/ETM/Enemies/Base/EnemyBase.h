@@ -70,6 +70,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|Enemy") bool IsPartBroken(FName PartName) const;
 	UFUNCTION(BlueprintPure, Category = "ETM|Enemy") float GetPartHealth(FName PartName) const;
 	UFUNCTION(BlueprintPure, Category = "ETM|Enemy") bool IsPooled() const { return bPooled; }
+	/** Where a guided weapon should aim (world): the middle of the parts that can be hit. Bosses return their open target. */
+	virtual FVector GetAimPoint() const;
 
 	/** Advances state timers. Tick calls this; it is public so tests can step time directly. */
 	void AdvanceState(float DeltaTime);

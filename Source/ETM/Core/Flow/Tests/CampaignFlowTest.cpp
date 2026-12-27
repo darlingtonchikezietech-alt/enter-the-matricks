@@ -278,7 +278,7 @@ bool FETMFlowSandboxTest::RunTest(const FString&)
 		if (!Director) return false;
 		Director->RigActor = Rig;
 		TestEqual(TEXT("Encounter running"), Director->GetState(), EEncounterState::Running);
-		TestEqual(TEXT("Stand-in Level 1 has two phases"), Director->Phases.Num(), 2);
+		TestEqual(TEXT("Stand-in Level 1 has two waves and the boss"), Director->Phases.Num(), 3);
 		for (float T = 0.f; T < 8.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
 		TestTrue(TEXT("Enemies arrive"), Director->GetLiveCount() > 0);
 
@@ -342,7 +342,7 @@ bool FETMFlowLevelPhasesTest::RunTest(const FString&)
 		float LongestGap = 0.f;
 		for (const FEncounterPhase& P : Phases)
 		{
-			TestTrue(FString::Printf(TEXT("L%d %s completes when cleared"), Level + 1, *P.Name.ToString()), P.bCompleteWhenCleared);
+			TestTrue(FString::Printf(TEXT("L%d %s ends when cleared, or with its boss"), Level + 1, *P.Name.ToString()), P.bCompleteWhenCleared != P.bBossPhase);
 			for (const FEncounterSpawnGroup& G : P.Groups)
 			{
 				Enemies += G.Count;
@@ -353,6 +353,7 @@ bool FETMFlowLevelPhasesTest::RunTest(const FString&)
 			}
 		}
 		TestTrue(FString::Printf(TEXT("L%d is finite and short (%d enemies)"), Level + 1, Enemies), Enemies > 0 && Enemies <= 40);
+		TestEqual(FString::Printf(TEXT("L%d ends with a boss only in Level 1"), Level + 1), Phases.Last().bBossPhase, Level == 0);
 		TestTrue(TEXT("First phase records a start checkpoint for retries"), Phases[0].bCheckpointOnStart);
 		// Owner headset test (T-0056): steady pressure, and drones from more than one side.
 		TestTrue(FString::Printf(TEXT("L%d spawn gaps at most 2.5 s (longest %.1f)"), Level + 1, LongestGap), LongestGap <= 2.5f);

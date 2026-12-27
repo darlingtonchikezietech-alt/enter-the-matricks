@@ -19,6 +19,7 @@
 
 class AEncounterDirector;
 class UAudioComponent;
+class UGatebreakerEffectsComponent;
 class USoundBase;
 class UStaticMeshComponent;
 
@@ -59,6 +60,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") EGatebreakerPhase GetBossPhase() const { return BossPhase; }
 	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") EGatebreakerAttack GetCurrentAttack() const { return CurrentAttack; }
 	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") bool IsTargetExposed(FName Target) const;
+	/** The open target, so guided missiles strike it and not the immune hull. The hull's middle while everything is shut. */
+	virtual FVector GetAimPoint() const override;
 	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") float GetCoreHealth() const { return GetPartHealth(CorePart); }
 	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") float GetCoreOpenRemaining() const { return CoreOpenRemaining; }
 	/** How many times the core has opened since activation. */
@@ -119,6 +122,8 @@ public:
 	/** Raises during the artillery warning: the shape cue for the phase-3 attack. */
 	UPROPERTY(VisibleAnywhere, Category = "ETM|Gatebreaker") TObjectPtr<USceneComponent> ArtilleryPivot;
 	UPROPERTY(VisibleAnywhere, Category = "ETM|Gatebreaker") TObjectPtr<UAudioComponent> ChargeAudio;
+	/** Everything the player sees and hears of the attacks and the death (T-0077). */
+	UPROPERTY(VisibleAnywhere, Category = "ETM|Gatebreaker") TObjectPtr<UGatebreakerEffectsComponent> Effects;
 
 protected:
 	virtual void BeginPlay() override;

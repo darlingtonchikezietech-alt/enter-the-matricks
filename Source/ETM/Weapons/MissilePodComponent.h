@@ -14,6 +14,7 @@ class UMissileLockComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMissileLaunched, AETMMissile*, Missile);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMissileCountChanged, int32, Count);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMissileDryFire);
 
 UCLASS(ClassGroup = (ETM), meta = (BlueprintSpawnableComponent))
 class ETM_API UMissilePodComponent : public UActorComponent
@@ -47,6 +48,8 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Missile") FOnMissileLaunched OnMissileLaunched;
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Missile") FOnMissileCountChanged OnMissileCountChanged;
+	/** Fire was pressed on an empty pod (T-0064 plays a click so the press never goes unanswered). */
+	UPROPERTY(BlueprintAssignable, Category = "ETM|Missile") FOnMissileDryFire OnDryFire;
 
 protected:
 	virtual void OnRegister() override;
