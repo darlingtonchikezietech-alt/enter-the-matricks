@@ -56,6 +56,14 @@ class PerfTests(unittest.TestCase):
             packed.write_bytes(gzip.compress(text.encode() * 500)[:-20])
             perf.read_frames(packed)  # a cut-off file must not raise
 
+    def test_waiting_for_the_headset_is_not_work(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "frames.csv"
+            path.write_text("FrameTime,GameThreadTime,Exclusive/GameThread/WorldTickMisc\n13.9,13.9,10.9\n13.9,4,\n")
+            frames = perf.read_frames(path)
+        self.assertAlmostEqual(frames[0]["game"], 3.0)
+        self.assertEqual(frames[1]["game"], 4.0)
+
     def test_good_run_passes(self):
         s = perf.analyse(make_run())
         self.assertEqual(s["verdict"], "PASS")

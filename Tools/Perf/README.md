@@ -15,7 +15,7 @@ Exit code 0 = within budget, 1 = over budget, 2 = not enough data. A run cut sho
 
 | Number | Where it comes from |
 |---|---|
-| CPU p95 | Unreal's per-frame CSV: the slowest of the game, render and RHI threads |
+| CPU p95 | Unreal's per-frame CSV: the slowest of the game, render and RHI threads. `WorldTickMisc` is taken off the game thread: it is where Unreal waits for the headset's next frame. Checked on a Quest 3 on 27 Dec 2026: 3.2 ms left, against 3.0 ms the kernel says the thread ran. Real work hidden in there would still show as missed frames |
 | GPU p95 | The same CSV. If this device reports none, the headset's once-a-second `App` time, which hides short spikes; the report says which |
 | Missed frames | `Stale` in the headset's `VrApi` line |
 | Memory | `dumpsys meminfo`, total PSS, every 30 s |
@@ -28,5 +28,8 @@ Three limits are this tool's own, because the bible gives no number: missed fram
 with real aiming, heat and missiles. It does not touch the player's saved scores, and Shipping builds do not have the
 command. `--keep-awake` tells the headset it is being worn and undoes that at the end. If the script is killed, undo it with
 `adb shell am broadcast -a com.oculus.vrpowermanager.automation_disable`.
+
+A locked headset cannot run the game. The script says so and waits up to 30 minutes for you to unlock it; it cannot do
+that for you.
 
 With the headset on a desk the view does not move, so use a worn run as well before trusting the GPU number.
