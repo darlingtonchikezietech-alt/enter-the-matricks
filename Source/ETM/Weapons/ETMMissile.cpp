@@ -21,9 +21,9 @@ AETMMissile::AETMMissile()
 	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> Emissive(TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
-	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Tone(TEXT("/Engine/EngineSounds/1kSineTonePing.1kSineTonePing"));
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Blast(TEXT("/Game/ETM/Audio/SFX/SFX_Blast.SFX_Blast"));
 	PuffMesh = Sphere.Get();
-	BlastSound = Tone.Get();
+	BlastSound = Blast.Get();
 	GlowBase = Emissive.Get();
 
 	// The root carries the flight rotation; the body under it lies the cylinder (axis Z) along +X.
@@ -151,7 +151,7 @@ void AETMMissile::Detonate(const FVector& Location, const FHitResult* Hit)
 	// enemy death burst (P-35), and a low boom. The trail stays to fade out, then the missile removes itself.
 	AEnemyDeathBurst::SpawnBurst(GetWorld(), Location, 2.f * SplashRadiusCm, FLinearColor(1.f, 0.45f, 0.1f));
 	AEnemyDeathBurst::SpawnBurst(GetWorld(), Location, SplashRadiusCm, FLinearColor(1.f, 0.9f, 0.7f));
-	if (BlastSound) UGameplayStatics::PlaySoundAtLocation(this, BlastSound, Location, 1.f, 0.12f);
+	if (BlastSound) UGameplayStatics::PlaySoundAtLocation(this, BlastSound, Location, 0.45f, 1.f); // five can land together
 	OnDetonated.Broadcast(this, Location);
 	Body->SetVisibility(false);
 	SetLifeSpan(TrailLifeSeconds + 0.05f);

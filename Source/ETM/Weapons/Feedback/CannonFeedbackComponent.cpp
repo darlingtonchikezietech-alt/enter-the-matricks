@@ -21,12 +21,14 @@ UCannonFeedbackComponent::UCannonFeedbackComponent()
 	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinderOptional<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
 	static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> Emissive(TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
-	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Tone(TEXT("/Engine/EngineSounds/1kSineTonePing.1kSineTonePing"));
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Report(TEXT("/Game/ETM/Audio/SFX/SFX_Shot.SFX_Shot"));
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Overheat(TEXT("/Game/ETM/Audio/SFX/SFX_Overheat.SFX_Overheat"));
 	BarrelMesh = Cylinder.Get();
 	TracerMesh = Cylinder.Get();
 	FlashMesh = Cone.Get();
 	DischargeMaterial = Emissive.Get();
-	FireSound = Tone.Get();
+	FireSound = Report.Get();
+	OverheatSound = Overheat.Get();
 	(void)Sphere; // impact flashes use FlashMesh scaled round; Sphere is kept loaded for art swaps
 }
 

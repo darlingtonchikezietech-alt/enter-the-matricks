@@ -7,6 +7,9 @@
 #include "Tests/ETMTestWorld.h"
 #include "Weapons/Feedback/CannonFeedbackComponent.h"
 #include "Weapons/Feedback/Tests/FeedbackTestListener.h"
+#include "Sound/SoundBase.h"
+#include "Weapons/ETMMissile.h"
+#include "Weapons/Feedback/MissileFeedbackComponent.h"
 #include "Weapons/CannonComponent.h"
 #include "Player/XRSeatedRigPawn.h"
 #include "Camera/CameraComponent.h"
@@ -238,6 +241,24 @@ bool FETMFeedbackPawnTest::RunTest(const FString&)
 	TestTrue(TEXT("Pawn never moves"), Pawn->GetActorTransform().Equals(ActorBefore, 0.001f));
 	TestTrue(TEXT("Left hand felt it"), Pawn->LeftFeedback->GetLastHaptic().Amplitude > 0.f);
 	TestEqual(TEXT("Right hand did not"), Pawn->RightFeedback->GetLastHaptic().Amplitude, 0.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMFeedbackSoundsTest, "ETM.Weapons.Feedback.SoundsForSmallSpeakers", ETMFeedbackTestFlags)
+bool FETMFeedbackSoundsTest::RunTest(const FString&)
+{
+	// A pitched-down test tone is nearly silent on a headset, so each event has a sound of its own (T-0078).
+	const UCannonFeedbackComponent* Gun = GetDefault<UCannonFeedbackComponent>();
+	const UMissileFeedbackComponent* Pod = GetDefault<UMissileFeedbackComponent>();
+	const AETMMissile* Missile = GetDefault<AETMMissile>();
+	const TPair<const TCHAR*, const USoundBase*> Sounds[] = {
+		{ TEXT("SFX_Shot"), Gun->FireSound }, { TEXT("SFX_Overheat"), Gun->OverheatSound },
+		{ TEXT("SFX_Launch"), Pod->LaunchSound }, { TEXT("SFX_Blast"), Missile->BlastSound } };
+	for (const auto& Sound : Sounds)
+	{
+		if (TestNotNull(Sound.Key, Sound.Value)) TestEqual(Sound.Key, Sound.Value->GetName(), FString(Sound.Key));
+	}
+	TestEqual(TEXT("Shots are not pitched down"), Gun->FireSoundPitch, 1.f);
 	return true;
 }
 

@@ -43,10 +43,12 @@ UGatebreakerEffectsComponent::UGatebreakerEffectsComponent()
 	static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> Emissive(TEXT("/Engine/EngineMaterials/EmissiveMeshMaterial.EmissiveMeshMaterial"));
 	static ConstructorHelpers::FObjectFinderOptional<UMaterialInterface> UnlitText(TEXT("/Engine/EngineMaterials/UnlitText.UnlitText"));
 	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Tone(TEXT("/Engine/EngineSounds/1kSineTonePing.1kSineTonePing"));
+	static ConstructorHelpers::FObjectFinderOptional<USoundBase> Blast(TEXT("/Game/ETM/Audio/SFX/SFX_Blast.SFX_Blast"));
 	BallShape = Sphere.Get();
 	GlowBase = Emissive.Get();
 	TextMaterial = UnlitText.Get();
 	ToneSound = Tone.Get();
+	BlastSound = Blast.Get();
 }
 
 void UGatebreakerEffectsComponent::BeginPlay()
@@ -157,7 +159,7 @@ void UGatebreakerEffectsComponent::UpdateAttack(float DeltaSeconds)
 		if (SincePing >= FMath::Lerp(0.4f, 0.15f, Progress))
 		{
 			SincePing = 0.f;
-			PlayTone(GetComponentLocation(), 0.6f, bFurnace ? FMath::Lerp(0.4f, 1.f, Progress) : FMath::Lerp(1.f, 1.8f, Progress));
+			PlaySound(ToneSound, GetComponentLocation(), 1.f, bFurnace ? FMath::Lerp(0.4f, 1.f, Progress) : FMath::Lerp(1.f, 1.8f, Progress));
 		}
 		if (bFurnace)
 		{
@@ -178,7 +180,7 @@ void UGatebreakerEffectsComponent::UpdateAttack(float DeltaSeconds)
 		const FLinearColor Color = bFurnace ? FurnaceColor : ArtilleryColor;
 		if (ShotMaterial) ShotMaterial->SetVectorParameterValue(TEXT("Color"), Color * 4.f);
 		AEnemyDeathBurst::SpawnBurst(GetWorld(), ShotFrom, 200.f, Color); // muzzle flash
-		PlayTone(ShotFrom, 1.f, bFurnace ? 0.18f : 0.25f);
+		PlaySound(BlastSound, ShotFrom, 0.8f, bFurnace ? 1.1f : 1.4f);
 	}
 
 	// The projectile and its tail lie along the path flown so far, thinning toward the back.
@@ -200,7 +202,7 @@ void UGatebreakerEffectsComponent::HandleImpact(EGatebreakerAttack Attack)
 	++ImpactsShown;
 	const FVector At = bShotInFlight ? ShotTo : ImpactPoint();
 	AEnemyDeathBurst::SpawnBurst(GetWorld(), At, 220.f, Attack == EGatebreakerAttack::Furnace ? FurnaceColor : ArtilleryColor);
-	PlayTone(At, 1.f, 0.12f);
+	PlaySound(BlastSound, At, 1.f, 0.9f);
 	HideAttack();
 }
 
@@ -210,7 +212,7 @@ void UGatebreakerEffectsComponent::HandleInterrupted()
 	const AGatebreaker* Boss = GetBoss();
 	const FVector At = bShotInFlight ? GetProjectileLocation() : (Boss ? Boss->Chamber->GetComponentLocation() : GetComponentLocation());
 	AEnemyDeathBurst::SpawnBurst(GetWorld(), At, 200.f, FLinearColor(0.5f, 0.8f, 1.f)); // pale blue: yours, not his
-	PlayTone(At, 0.8f, 0.5f);
+	PlaySound(ToneSound, At, 1.f, 0.5f);
 	HideAttack();
 }
 
@@ -232,9 +234,9 @@ void UGatebreakerEffectsComponent::ShowWarning(const TCHAR* Text)
 	Warning->SetVisibility(true);
 }
 
-void UGatebreakerEffectsComponent::PlayTone(const FVector& Location, float Volume, float Pitch) const
+void UGatebreakerEffectsComponent::PlaySound(USoundBase* Sound, const FVector& Location, float Volume, float Pitch) const
 {
-	if (ToneSound && GetWorld() && GetWorld()->bAllowAudioPlayback) UGameplayStatics::PlaySoundAtLocation(this, ToneSound, Location, Volume, Pitch);
+	if (Sound && GetWorld() && GetWorld()->bAllowAudioPlayback) UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, Volume, Pitch);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -261,7 +263,7 @@ void UGatebreakerEffectsComponent::UpdateDeath(float DeltaSeconds)
 		const FDeathBlast& Blast = DeathChain[DeathBlasts++];
 		const FVector At = Frame.TransformPosition(Blast.At);
 		AEnemyDeathBurst::SpawnBurst(GetWorld(), At, Blast.Size, FurnaceColor, 1.4f);
-		PlayTone(At, 0.9f, 0.2f);
+		PlaySound(BlastSound, At, 0.8f, 1.f);
 	}
 
 	if (DeathAge < FinalBlastSeconds)
@@ -276,7 +278,7 @@ void UGatebreakerEffectsComponent::UpdateDeath(float DeltaSeconds)
 	const FVector Middle = Frame.TransformPosition(FVector(0.f, 0.f, 300.f));
 	AEnemyDeathBurst::SpawnBurst(GetWorld(), Middle, 1000.f, FurnaceColor, 2.2f, 1000.f);
 	AEnemyDeathBurst::SpawnBurst(GetWorld(), Frame.TransformPosition(FVector(420.f, 0.f, 330.f)), 500.f, FLinearColor(1.f, 0.9f, 0.7f), 2.f, 500.f);
-	PlayTone(Middle, 1.f, 0.08f);
+	PlaySound(BlastSound, Middle, 1.f, 0.6f);
 	++DeathBlasts;
 	GetOwner()->SetActorHiddenInGame(true); // visible again when a retry activates him
 	DeathAge = -1.f;

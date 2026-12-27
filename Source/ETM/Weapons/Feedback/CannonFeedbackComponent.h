@@ -113,8 +113,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<UStaticMesh> TracerMesh;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<UMaterialInterface> DischargeMaterial;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<USoundBase> FireSound;
-	/** The placeholder tone is high; play it low so it reads as a report, not a beep. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") float FireSoundPitch = 0.3f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") float FireSoundPitch = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Feedback|Assets") TObjectPtr<USoundBase> OverheatSound;
 
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Feedback") FOnCannonImpactFeedback OnImpact;
