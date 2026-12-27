@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
 #include "Encounters/EncounterDirector.h"
 #include "Enemies/Base/EnemyBase.h"
 #include "Enemies/Base/EnemyPoolSubsystem.h"
@@ -21,9 +22,8 @@ namespace
 	const EAutomationTestFlags ETMEncounterTestFlags = EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter;
 	const float Frame72 = 1.f / 72.f;
 
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
 		AActor* RigActor = nullptr;
 		UIntegrityComponent* Rig = nullptr;
 		AEncounterDirector* Director = nullptr;
@@ -32,15 +32,8 @@ namespace
 		TSet<AEnemyBase*> Seen;
 		int32 MaxLiveSeen = 0;
 
-		FTestWorld()
+		FTestWorld() : FETMTestWorld(TEXT("ETMEncounterTestWorld"))
 		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMEncounterTestWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-			World->SetBegunPlay(true); // no game mode, so mark it begun or spawned actors skip BeginPlay
-
 			Mission = World->GetSubsystem<UMissionStateSubsystem>();
 			World->SpawnActor<AMissionObjective>(FVector(200.f, 0.f, 0.f), FRotator::ZeroRotator);
 
@@ -63,14 +56,6 @@ namespace
 			Director->Entrances.Add(MakeEntrance(FVector(3000.f, -1500.f, 0.f)));  // 0: left lane
 			Director->Entrances.Add(MakeEntrance(FVector(4000.f, 0.f, 0.f)));      // 1: centre
 			Director->Entrances.Add(MakeEntrance(FVector(3000.f, 1500.f, 400.f))); // 2: right, raised
-		}
-
-		~FTestWorld()
-		{
-			World->EndPlay(EEndPlayReason::Quit);
-			World->SetBegunPlay(false);
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
 		}
 
 		AActor* MakeEntrance(const FVector& Location) const

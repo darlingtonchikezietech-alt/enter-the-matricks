@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
 #include "Bosses/Gatebreaker/Gatebreaker.h"
 #include "Bosses/Gatebreaker/GatebreakerEffectsComponent.h"
 #include "Encounters/EncounterDirector.h"
@@ -26,23 +27,15 @@ namespace
 	const float WeakPointShot = 80.f; // a heavy hit, used to break parts quickly
 	const float CannonWeakPointShot = 50.f; // a real cannon shot on a weak point: 25 base x2 (P-02, P-34)
 
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
 		AActor* RigActor = nullptr;
 		UIntegrityComponent* Rig = nullptr;
 		UDefenseComponent* Brace = nullptr;
 		AGatebreaker* Boss = nullptr;
 
-		FTestWorld()
+		FTestWorld() : FETMTestWorld(TEXT("ETMBossTestWorld"))
 		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMBossTestWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-			World->SetBegunPlay(true); // no game mode, so mark it begun or spawned actors skip BeginPlay
-
 			RigActor = World->SpawnActor<AActor>();
 			USceneComponent* Root = NewObject<USceneComponent>(RigActor);
 			RigActor->SetRootComponent(Root);
@@ -57,14 +50,6 @@ namespace
 
 			Boss = World->SpawnActor<AGatebreaker>(FVector(3000.f, 0.f, 0.f), FRotator(0.f, 180.f, 0.f));
 			Boss->Target = RigActor;
-		}
-
-		~FTestWorld()
-		{
-			World->EndPlay(EEndPlayReason::Quit);
-			World->SetBegunPlay(false);
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
 		}
 
 		void Run(float Seconds) const

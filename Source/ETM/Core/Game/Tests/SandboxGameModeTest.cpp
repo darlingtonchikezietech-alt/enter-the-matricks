@@ -47,7 +47,7 @@ bool FETMSandboxDefaultsTest::RunTest(const FString&)
 		for (TActorIterator<AMissionObjective> It(World); It; ++It) ++Objectives;
 		TestEqual(TEXT("... so nothing was spawned"), Objectives, 0);
 	}
-	Wrapper.DestroyTestWorld(false);
+	Wrapper.DestroyTestWorld(true);
 	return true;
 }
 
@@ -115,7 +115,7 @@ bool FETMSandboxRangeTest::RunTest(const FString&)
 	const int32 Built = Mode->GetSandboxActors().Num();
 	Mode->BuildSandbox();
 	TestEqual(TEXT("Building twice does nothing"), Mode->GetSandboxActors().Num(), Built);
-	Wrapper.DestroyTestWorld(false);
+	Wrapper.DestroyTestWorld(true);
 	return true;
 }
 

@@ -6,6 +6,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "UObject/StrongObjectPtr.h"
 #include "Core/Flow/CampaignFlow.h"
 #include "Core/Flow/ETMMenuPanel.h"
 #include "Core/Game/ETMSandboxGameMode.h"
@@ -189,7 +190,7 @@ bool FETMFlowTrackingTest::RunTest(const FString&)
 	// Tracking stops with the level: later shots do not change the stored result.
 	Rig->LeftCannon->OnFired.Broadcast(Hit);
 	TestEqual(TEXT("Stopped tracking"), Flow->GetLevelResult(0).ShotsFired, 4);
-	Wrapper.DestroyTestWorld(false);
+	Wrapper.DestroyTestWorld(true);
 	return true;
 }
 
@@ -198,6 +199,7 @@ bool FETMFlowSandboxTest::RunTest(const FString&)
 {
 	TArray<FString> Loads;
 	UETMCampaignFlow* Flow = MakeFlow(Loads);
+	const TStrongObjectPtr<UETMCampaignFlow> Keep(Flow); // outlives three worlds, and each one collects garbage as it goes
 
 	// --- Title world: a panel with two buttons, no enemies, no objective. ---
 	{
@@ -255,7 +257,7 @@ bool FETMFlowSandboxTest::RunTest(const FString&)
 		Wrapper.TickTestWorld(Frame72);
 		TestTrue(FString::Printf(TEXT("Light dims while fading out (%.2f)"), Mode->GetCurrentLightIntensity()), Mode->GetCurrentLightIntensity() < Mode->LightIntensity * 0.6f);
 		RunFlow(Flow, Flow->FadeSeconds * 0.5f + 0.05f);
-		Wrapper.DestroyTestWorld(false);
+		Wrapper.DestroyTestWorld(true);
 	}
 	TestEqual(TEXT("Level 1 requested"), Loads.Last(), FString(TEXT("/Game/L1")));
 
@@ -295,7 +297,7 @@ bool FETMFlowSandboxTest::RunTest(const FString&)
 		TestTrue(TEXT("CONTINUE"), Panel->Press(TEXT("Continue")));
 		TestTrue(TEXT("Relocating"), Flow->IsTransitioning());
 		RunFlow(Flow, Flow->FadeSeconds + 0.05f);
-		Wrapper.DestroyTestWorld(false);
+		Wrapper.DestroyTestWorld(true);
 	}
 	TestEqual(TEXT("Level 2 requested"), Loads.Last(), FString(TEXT("/Game/L2")));
 
@@ -324,7 +326,7 @@ bool FETMFlowSandboxTest::RunTest(const FString&)
 		TestTrue(TEXT("RETURN TO TITLE"), Mode->GetPanel() && Mode->GetPanel()->Press(TEXT("Title")));
 		RunFlow(Flow, 2.f * Flow->FadeSeconds + 0.1f);
 		TestEqual(TEXT("Back at the title"), Flow->GetStage(), EETMFlowStage::Title);
-		Wrapper.DestroyTestWorld(false);
+		Wrapper.DestroyTestWorld(true);
 	}
 	TestEqual(TEXT("Loads: L1, L2, title"), Loads, (TArray<FString>{ TEXT("/Game/L1"), TEXT("/Game/L2"), TEXT("/Game/Title") }));
 	return true;

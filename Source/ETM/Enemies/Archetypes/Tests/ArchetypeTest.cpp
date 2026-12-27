@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
 #include "Enemies/Archetypes/Shardling.h"
 #include "Enemies/Archetypes/NeedleDrone.h"
 #include "Enemies/Base/EnemyDeathBurst.h"
@@ -24,23 +25,15 @@ namespace
 	const EAutomationTestFlags ETMArchetypeTestFlags = EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter;
 	const float Frame72 = 1.f / 72.f;
 
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
 		AMissionObjective* Objective = nullptr;
 		AActor* RigActor = nullptr;
 		UIntegrityComponent* Rig = nullptr;
 		UDefenseComponent* Brace = nullptr;
 
-		FTestWorld()
+		FTestWorld() : FETMTestWorld(TEXT("ETMArchetypeTestWorld"))
 		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMArchetypeTestWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-			World->SetBegunPlay(true); // no game mode, so mark it begun or spawned actors skip BeginPlay
-
 			Objective = World->SpawnActor<AMissionObjective>(FVector::ZeroVector, FRotator::ZeroRotator);
 
 			// Rig stand-in 300 cm in front of the objective, with the real health and brace components.
@@ -56,14 +49,6 @@ namespace
 			Rig->RegisterComponent();
 			Rig->SetDefenseComponent(Brace);
 			Rig->ResetToMax();
-		}
-
-		~FTestWorld()
-		{
-			World->EndPlay(EEndPlayReason::Quit);
-			World->SetBegunPlay(false);
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
 		}
 
 		template <typename T>

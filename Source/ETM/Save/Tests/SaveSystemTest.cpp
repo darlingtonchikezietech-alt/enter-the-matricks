@@ -6,6 +6,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Save/ETMSaveStore.h"
 #include "Save/ETMSaveGames.h"
 #include "Encounters/EncounterDirector.h"
@@ -30,12 +32,14 @@ namespace
 	struct FTestStore
 	{
 		FString Prefix;
+		mutable TArray<TStrongObjectPtr<UETMSaveStore>> Made; // kept: test worlds collect garbage when they end
 		FTestStore(const TCHAR* InPrefix) : Prefix(InPrefix) { Clean(); }
 		~FTestStore() { Clean(); }
 
 		UETMSaveStore* Make() const
 		{
 			UETMSaveStore* Store = NewObject<UETMSaveStore>();
+			Made.Emplace(Store);
 			Store->SettingsSlot = Prefix + TEXT("_Settings");
 			Store->ProgressSlot = Prefix + TEXT("_Progress");
 			Store->ResultsSlot = Prefix + TEXT("_Results");
@@ -53,23 +57,16 @@ namespace
 		}
 	};
 
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
 		UMissionStateSubsystem* Mission = nullptr;
 		AMissionObjective* Objective = nullptr;
 		AActor* RigActor = nullptr;
 		UIntegrityComponent* Rig = nullptr;
 		AEncounterDirector* Director = nullptr;
 
-		explicit FTestWorld(bool bWithRigStandIn = true)
+		explicit FTestWorld(bool bWithRigStandIn = true) : FETMTestWorld(TEXT("ETMSaveTestWorld"))
 		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMSaveTestWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-			World->SetBegunPlay(true); // no game mode, so mark it begun or spawned actors skip BeginPlay
 			Mission = World->GetSubsystem<UMissionStateSubsystem>();
 			Objective = World->SpawnActor<AMissionObjective>(FVector(600.f, 0.f, 0.f), FRotator::ZeroRotator);
 			if (!bWithRigStandIn) return;
@@ -96,14 +93,6 @@ namespace
 			Boss.Name = TEXT("Gatebreaker");
 			Boss.bCompleteWhenCleared = false;
 			Director->Phases = { Opening, Boss };
-		}
-
-		~FTestWorld()
-		{
-			World->EndPlay(EEndPlayReason::Quit);
-			World->SetBegunPlay(false);
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
 		}
 	};
 }

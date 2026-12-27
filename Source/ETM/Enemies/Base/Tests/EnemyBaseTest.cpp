@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
 #include "Enemies/Base/EnemyBase.h"
 #include "Enemies/Base/EnemyPoolSubsystem.h"
 #include "Enemies/Base/AttackTokenSubsystem.h"
@@ -23,28 +24,9 @@ namespace
 	const FName ShieldPart(TEXT("Shield"));
 
 	/** A throwaway game world. */
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
-
-		FTestWorld()
-		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMEnemyTestWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-			// With no game mode the world never flags itself as begun, so spawned actors would skip BeginPlay.
-			World->SetBegunPlay(true);
-		}
-
-		~FTestWorld()
-		{
-			World->EndPlay(EEndPlayReason::Quit);
-			World->SetBegunPlay(false);
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
-		}
+		FTestWorld() : FETMTestWorld(TEXT("ETMEnemyTestWorld")) {}
 
 		/** A mission objective stand-in: an actor whose engine damage feeds a 500-point integrity pool. */
 		UIntegrityComponent* SpawnObjective() const

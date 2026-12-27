@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Tests/ETMTestWorld.h"
 #include "Objectives/MissionObjective.h"
 #include "Objectives/MissionStateSubsystem.h"
 #include "Objectives/Tests/ObjectiveTestListener.h"
@@ -21,24 +22,16 @@ namespace
 	const EAutomationTestFlags ETMObjectiveTestFlags = EAutomationTestFlags_ApplicationContextMask | EAutomationTestFlags::EngineFilter;
 	const float Frame72 = 1.f / 72.f;
 
-	struct FTestWorld
+	struct FTestWorld : FETMTestWorld
 	{
-		UWorld* World = nullptr;
 		AMissionObjective* Objective = nullptr;
 		AActor* RigActor = nullptr;
 		UIntegrityComponent* Rig = nullptr;
 		UDefenseComponent* Brace = nullptr;
 		UMissionStateSubsystem* Mission = nullptr;
 
-		FTestWorld()
+		FTestWorld() : FETMTestWorld(TEXT("ETMObjectiveTestWorld"))
 		{
-			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("ETMObjectiveTestWorld"));
-			FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
-			Context.SetCurrentWorld(World);
-			World->InitializeActorsForPlay(FURL());
-			World->BeginPlay();
-			World->SetBegunPlay(true); // no game mode, so mark it begun or spawned actors skip BeginPlay
-
 			Mission = World->GetSubsystem<UMissionStateSubsystem>();
 			Objective = World->SpawnActor<AMissionObjective>(FVector(0.f, 0.f, 0.f), FRotator::ZeroRotator);
 
@@ -54,14 +47,6 @@ namespace
 			Rig->RegisterComponent();
 			Rig->SetDefenseComponent(Brace);
 			Mission->RegisterRig(Rig, Brace);
-		}
-
-		~FTestWorld()
-		{
-			World->EndPlay(EEndPlayReason::Quit);
-			World->SetBegunPlay(false);
-			GEngine->DestroyWorldContext(World);
-			World->DestroyWorld(false);
 		}
 
 		/** An enemy, optionally tagged as an infrastructure attacker, ready to attack. */
