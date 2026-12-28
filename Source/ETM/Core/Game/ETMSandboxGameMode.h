@@ -8,8 +8,8 @@
 // distance posts at 5, 15, 30 and 45 m down three lanes, and lane entrances 18 m out. What else it builds
 // depends on the campaign flow's stage (UETMCampaignFlow, T-0031):
 //   - Title: the title panel (start the campaign or the practice range). No enemies.
-//   - Level 1 / Level 2: the objective in front of and below the rig (P-22) and a short stand-in encounter
-//     that completes when its waves are cleared. Completion is reported to the flow, which shows the brief
+//   - Level 1 / Level 2: the objective in front of and below the rig (P-22) and the level's schedule (Level 2's is
+//     a short stand-in until T-0029). Completion is reported to the flow, which shows the brief
 //     results (Level 1) or the ending and campaign results (Level 2) on panels in the same world.
 //   - Practice (or no flow at all, as in tests): the long practice encounter from T-0053.
 // Fades are done by dimming the range's only light: the Entry map has no sky, so the view goes fully black.
@@ -21,8 +21,8 @@
 //
 // Arena maps (any map with a mission objective and an encounter director, e.g. L1_Breach from T-0020) are
 // played as they are: the rig goes to the map's player start, the map's first directional light does the
-// fades, and the director plays its own phases, or the stand-in waves while it has none (until T-0026).
-// Level 1's stand-in ends with the Gatebreaker at the centre entrance (T-0074): any schedule with a phase named
+// fades, and the director plays its own phases, or the schedule from code while it has none.
+// Level 1 ends with the Gatebreaker at the centre entrance (T-0074): any schedule with a phase named
 // after the boss gets one, unless the map already has its own.
 #pragma once
 
@@ -38,6 +38,7 @@ class ADirectionalLight;
 class AEncounterDirector;
 class AETMMenuPanel;
 class AGatebreaker;
+class ALevel1Breach;
 class AMissionObjective;
 class UETMCampaignFlow;
 
@@ -74,6 +75,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") AMissionObjective* GetSandboxObjective() const { return Objective; }
 	/** The boss brought in for this level, if its schedule has a boss phase. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") AGatebreaker* GetBoss() const { return Boss; }
+	/** Level 1's weapons check and railway power, when that schedule is playing. */
+	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") ALevel1Breach* GetLevel1() const { return Level1; }
 	/** The menu or results panel on show, if any. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") AETMMenuPanel* GetPanel() const { return Panel; }
 	/** Light intensity after the fade is applied. */
@@ -81,7 +84,7 @@ public:
 	/** Everything the range spawned, for tests and for cleaning up. */
 	const TArray<TObjectPtr<AActor>>& GetSandboxActors() const { return SandboxActors; }
 
-	/** The stand-in encounter for a campaign level (0 or 1). Short, and it completes when cleared. */
+	/** The schedule for a campaign level: Level 1's storyboard (ETMLevel1), or Level 2's short stand-in. */
 	static TArray<FEncounterPhase> MakeLevelPhases(int32 LevelIndex);
 
 	/** Map names (without path) that get the range automatically. */
@@ -119,18 +122,16 @@ private:
 	UFUNCTION() void HandleStageChanged(EETMFlowStage NewStage, int32 LevelIndex);
 	UFUNCTION() void HandlePanelButton(FName ButtonId);
 	void DoRetry();
-	/** Shows the results once the boss's last explosion has played (T-0077). */
-	void ShowDelayedPanel();
 
 	UPROPERTY(Transient) TObjectPtr<UETMCampaignFlow> Flow;
 	UPROPERTY(Transient) TObjectPtr<AEncounterDirector> Director;
 	UPROPERTY(Transient) TObjectPtr<AMissionObjective> Objective;
 	UPROPERTY(Transient) TObjectPtr<AGatebreaker> Boss;
+	UPROPERTY(Transient) TObjectPtr<ALevel1Breach> Level1;
 	UPROPERTY(Transient) TObjectPtr<ADirectionalLight> Sun;
 	UPROPERTY(Transient) TObjectPtr<AETMMenuPanel> Panel;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> SandboxActors;
 	FTimerHandle RetryTimer;
-	FTimerHandle PanelTimer;
 	FTransform RigMount = FTransform::Identity;
 	bool bBuilt = false;
 	bool bArena = false;

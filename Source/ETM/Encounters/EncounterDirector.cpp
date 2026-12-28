@@ -224,7 +224,8 @@ bool AEncounterDirector::ShouldTransition() const
 		? (AreGroupsSpent() && GetLiveCount() == 0)
 		: bPhaseCompletedExternally;
 	// P-13: finished phases may move on early, but only after 60% of their slot and all required dialogue.
-	return bDone && PhaseElapsed >= Phase.SlotSeconds * EarlyTransitionFraction && !bDialoguePending;
+	const float MinimumTime = Phase.bNoMinimumTime ? 0.f : Phase.SlotSeconds * EarlyTransitionFraction;
+	return bDone && PhaseElapsed >= MinimumTime && !bDialoguePending;
 }
 
 void AEncounterDirector::AdvanceDirector(float DeltaSeconds)

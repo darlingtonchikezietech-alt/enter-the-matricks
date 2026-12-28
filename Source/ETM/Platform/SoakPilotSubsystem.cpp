@@ -3,6 +3,7 @@
 #include "Bosses/Gatebreaker/Gatebreaker.h"
 #include "Core/Flow/CampaignFlow.h"
 #include "Core/Flow/CampaignFlowSubsystem.h"
+#include "Encounters/Level1Breach.h"
 #include "Enemies/Base/EnemyBase.h"
 #include "Input/RigPlayerController.h"
 #include "Player/XRSeatedRigPawn.h"
@@ -151,6 +152,8 @@ void UETMSoakPilotSubsystem::PlayRig(UWorld* World, float DeltaSeconds)
 	const bool bPlaying = LastStage == EETMFlowStage::Level;
 	SinceMissile += DeltaSeconds;
 	bool bAnyTarget = false;
+	TActorIterator<ALevel1Breach> Script(World);
+	const ALevel1Breach* Check = bPlaying && Script && Script->IsCheckRunning() ? *Script : nullptr;
 	for (int32 Hand = 0; Hand < 2; ++Hand)
 	{
 		const bool bLeft = Hand == 0;
@@ -167,6 +170,13 @@ void UETMSoakPilotSubsystem::PlayRig(UWorld* World, float DeltaSeconds)
 		else if (Heat < 0.25f) bVenting[Hand] = false;
 		(bLeft ? Raw.LeftTrigger : Raw.RightTrigger) = Target && !bVenting[Hand] ? 1.f : 0.f;
 		(bLeft ? Raw.LeftGrip : Raw.RightGrip) = bVenting[Hand] ? 1.f : 0.f;
+		if (Check)
+		{
+			// Level 1's weapons check: hit the target, then vent.
+			Rig->SetAimOverride(bLeft, Check->GetCheckTarget(Hand) - Cannon->GetComponentLocation());
+			(bLeft ? Raw.LeftTrigger : Raw.RightTrigger) = Check->GetStep(Hand) == EWeaponCheckStep::Fire ? 1.f : 0.f;
+			(bLeft ? Raw.LeftGrip : Raw.RightGrip) = Check->GetStep(Hand) == EWeaponCheckStep::Vent ? 1.f : 0.f;
+		}
 	}
 	// A short press of B and Y together now and then.
 	if (bAnyTarget && SinceMissile >= MissileInterval) Raw.bLeftSecondary = Raw.bRightSecondary = true;

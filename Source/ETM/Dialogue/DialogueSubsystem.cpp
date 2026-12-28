@@ -7,6 +7,7 @@
 #include "Core/Flow/CampaignFlow.h"
 #include "Core/Flow/CampaignFlowSubsystem.h"
 #include "Encounters/EncounterDirector.h"
+#include "Encounters/Level1Breach.h"
 #include "Enemies/Archetypes/Bulwark.h"
 #include "Enemies/Archetypes/CradleBomber.h"
 #include "Enemies/Archetypes/LanceWalker.h"
@@ -153,8 +154,7 @@ void UETMDialogueSubsystem::Watch(float DeltaTime)
 			case EETMFlowStage::Title: Say(TEXT("M_Title")); break;
 			case EETMFlowStage::Practice: Say(TEXT("R_Practice")); break;
 			case EETMFlowStage::LevelResults:
-				WatchBoss(); // his death ends the level in the same frame, so this is the first chance to see it
-				Say(TEXT("M_L1_Clear")); Say(TEXT("M_L1_Relocate")); break;
+				Say(TEXT("M_L1_Relocate")); break;
 			case EETMFlowStage::Ending: Say(TEXT("M_L2_Clear")); break;
 			case EETMFlowStage::CampaignResults: Say(TEXT("M_Campaign")); break;
 			default: break;
@@ -185,14 +185,25 @@ void UETMDialogueSubsystem::WatchLevel(AEncounterDirector* Director, int32 Level
 		// Only forwards: a retry goes back to a phase already introduced.
 		const bool bNew = Director->GetPhaseIndex() > SeenPhase;
 		SeenPhase = Director->GetPhaseIndex();
-		const bool bBoss = Director->Phases.IsValidIndex(SeenPhase) && Director->Phases[SeenPhase].bBossPhase;
 		if (bNew && SeenPhase == 0)
 		{
 			Say(LevelIndex == 0 ? TEXT("R_Boot") : TEXT("R_L2Boot"));
 			Say(LevelIndex == 0 ? TEXT("M_L1_Open") : TEXT("M_L2_Open"));
 		}
-		else if (bNew && bBoss) Say(TEXT("M_L1_Boss"));
-		else if (bNew) Say(LevelIndex == 0 ? TEXT("M_L1_Wave2") : TEXT("M_L2_Wave2"));
+		if (bNew)
+		{
+			WatchBoss(); // his death starts the next phase in the same frame: his line comes first
+			const FName Line = Director->Phases.IsValidIndex(SeenPhase) ? Director->Phases[SeenPhase].StartLine : NAME_None;
+			if (!Line.IsNone()) Say(Line);
+		}
+	}
+
+	TActorIterator<ALevel1Breach> Level1(GetWorld());
+	if (Level1)
+	{
+		const EWeaponCheckStep A = Level1->GetStep(0), B = Level1->GetStep(1);
+		if (A == EWeaponCheckStep::Done && B == EWeaponCheckStep::Done) Say(TEXT("R_CheckDone"));
+		else if (A != EWeaponCheckStep::Fire && B != EWeaponCheckStep::Fire) Say(TEXT("R_CheckVent"));
 	}
 
 	const UMissionStateSubsystem* Mission = GetWorld()->GetSubsystem<UMissionStateSubsystem>();

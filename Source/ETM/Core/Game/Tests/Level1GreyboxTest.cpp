@@ -277,12 +277,13 @@ bool FETMArenaModeTest::RunTest(const FString&)
 	TestTrue(TEXT("Arena mode"), Mode->IsArena());
 	TestTrue(TEXT("Rig placed on the map's start"), Rig->GetActorLocation().Equals(FVector(0.f, 0.f, 120.f), 0.1f) && Rig->GetActorRotation().IsNearlyZero(0.01f));
 	TestTrue(TEXT("The map's director is used"), Mode->GetSandboxDirector() == Director);
-	TestEqual(TEXT("Stand-in waves while the map has no schedule"), Director->Phases.Num(), AETMSandboxGameMode::MakeLevelPhases(0).Num());
+	TestEqual(TEXT("The schedule from code while the map has none"), Director->Phases.Num(), AETMSandboxGameMode::MakeLevelPhases(0).Num());
 	TestEqual(TEXT("Encounter running"), Director->GetState(), EEncounterState::Running);
 	TestTrue(TEXT("Fades use the map's light at its own intensity"), FMath::IsNearlyEqual(Mode->GetCurrentLightIntensity(), 4.f));
 	TestTrue(TEXT("Nothing generated: the map is used as it is"), Mode->GetSandboxActors().Num() == 0);
 
-	for (float T = 0.f; T < 5.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	Director->CompletePhase(); // the weapons check
+	for (float T = 0.f; T < 60.f && Director->GetLiveCount() == 0; T += Frame72) Wrapper.TickTestWorld(Frame72);
 	TestTrue(TEXT("Enemies arrive"), Director->GetLiveCount() > 0);
 	Director->OnEncounterComplete.Broadcast();
 	TestEqual(TEXT("Completing the arena reports to the flow"), Flow->GetStage(), EETMFlowStage::LevelResults);
@@ -324,8 +325,9 @@ bool FETMLevel1BossTest::RunTest(const FString&)
 	TestFalse(TEXT("The boss waits, out of play, during the waves"), Boss->IsActive());
 
 	// Clear the waves as they come.
-	const int32 BossPhase = Director->Phases.Num() - 1;
-	for (float T = 0.f; T < 120.f && Director->GetPhaseIndex() < BossPhase; T += Frame72)
+	const int32 BossPhase = Director->Phases.IndexOfByPredicate([](const FEncounterPhase& P) { return P.bBossPhase; });
+	Director->CompletePhase(); // the weapons check
+	for (float T = 0.f; T < 400.f && Director->GetPhaseIndex() < BossPhase; T += Frame72)
 	{
 		Wrapper.TickTestWorld(Frame72);
 		for (AEnemyBase* Enemy : Director->GetLiveEnemies()) Enemy->Kill();
@@ -346,12 +348,12 @@ bool FETMLevel1BossTest::RunTest(const FString&)
 	for (float T = 0.f; T < 20.f && Director->GetLiveCount() == 0; T += Frame72) Wrapper.TickTestWorld(Frame72);
 	TestTrue(TEXT("Adds support the boss"), Director->GetLiveCount() > 0 && Director->GetLiveCount() <= 3);
 	Boss->Kill();
-	for (float T = 0.f; T < 1.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
-	TestEqual(TEXT("The boss's death completes Level 1"), Flow->GetStage(), EETMFlowStage::LevelResults);
-	TestEqual(TEXT("No adds left behind the results"), Director->GetLiveCount(), 0);
-	TestNull(TEXT("The results wait for the boss to explode"), Mode->GetPanel());
-	for (float T = 0.f; T < 3.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
-	TestNotNull(TEXT("Then the results appear"), Mode->GetPanel());
+	for (float T = 0.f; T < 4.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestNull(TEXT("The results wait while he explodes and the railway gets its power"), Mode->GetPanel());
+	TestEqual(TEXT("No adds left"), Director->GetLiveCount(), 0);
+	for (float T = 0.f; T < 40.f && Flow->GetStage() == EETMFlowStage::Level; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestEqual(TEXT("Then Level 1 is complete"), Flow->GetStage(), EETMFlowStage::LevelResults);
+	TestNotNull(TEXT("And the results appear"), Mode->GetPanel());
 	Wrapper.DestroyTestWorld(true);
 	return true;
 }
