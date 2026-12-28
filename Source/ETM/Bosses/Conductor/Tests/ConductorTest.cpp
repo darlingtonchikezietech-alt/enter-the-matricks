@@ -342,11 +342,15 @@ bool FETMConductorDirectorTest::RunTest(const FString&)
 	for (float T = 0.f; T < 3.f; T += Step72) Director->AdvanceDirector(Step72);
 	TestTrue(TEXT("Adds are out"), Director->GetLiveCount() > 0);
 	W.BreakPair();
-	W.Shoot(AConductor::CorePart, 5000.f);
-	W.CoreCloses();
-	TestEqual(TEXT("Core damage is kept"), W.Boss->GetCoreHealth(), 3000.f);
+	// P-37: one opening costs the core at most half its health, whatever hits it, and then it shuts.
+	W.Shoot(AConductor::CorePart, 100000.f);
+	TestTrue(TEXT("Shut at half, still in the fight"), !W.Open(AConductor::CorePart) && W.Boss->IsThreat() && W.Boss->GetCoreHealth() == 4000.f);
+	TestEqual(TEXT("More fire deflects"), W.Shoot(AConductor::CorePart, 600.f), 0.f);
+	W.Run(0.1f);
+	TestEqual(TEXT("The fight moves on to the next pair"), W.Boss->GetBossPhase(), EConductorPhase::Sever);
 	W.BreakPair();
-	W.Shoot(AConductor::CorePart, 3000.f);
+	TestEqual(TEXT("Core damage is kept"), W.Boss->GetCoreHealth(), 4000.f);
+	W.Shoot(AConductor::CorePart, 100000.f);
 	TestEqual(TEXT("It dies"), W.Boss->GetBossPhase(), EConductorPhase::Destroyed);
 	TestEqual(TEXT("Its machines fall with it"), Director->GetLiveCount(), 0);
 	for (float T = 0.f; T < 2.f; T += Step72) Director->AdvanceDirector(Step72);

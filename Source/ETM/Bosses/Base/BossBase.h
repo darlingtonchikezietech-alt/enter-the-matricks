@@ -26,6 +26,8 @@ class ETM_API ABossBase : public AEnemyBase
 
 public:
 	ABossBase();
+	/** The target whose breaking kills the boss. */
+	static const FName CorePart;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 	/** The open target, so guided missiles strike it and not the immune hull. The hull's middle while everything is shut. */
@@ -53,6 +55,9 @@ public:
 	/** Assisted difficulty (bible section 6). Set by whoever places the boss. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ETM|Boss") bool bAssisted = false;
 
+	/** The most of its full health the core can lose in one opening; then it shuts early. Two openings for everyone (P-37). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Boss", meta = (ClampMin = "0.05", ClampMax = "1")) float MaxCoreLossPerOpening = 0.5f;
+
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Boss") FOnBossTargetExposed OnTargetExposed;
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Boss") FOnBossDeflected OnDeflected;
 
@@ -72,6 +77,8 @@ protected:
 	/** Opens or closes a target. Opening one that is already open announces its new time limit. */
 	void SetExposed(FName TargetName, bool bExposed, float Seconds = 0.f);
 	void CloseEverything();
+	/** The core has lost all it can in this opening and has just shut: end the opening's timer. */
+	virtual void HandleCoreSpent() {}
 	/** Makes a part whole again without touching the others. */
 	void ResetPart(FName PartName);
 	AActor* ResolveTarget();
@@ -84,4 +91,5 @@ private:
 	FTransform HomeTransform;
 	TSet<FName> Exposed;
 	int32 DeflectedCount = 0;
+	float CoreBudget = 0.f; // health the core can still lose in this opening
 };

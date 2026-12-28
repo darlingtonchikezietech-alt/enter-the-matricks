@@ -11,7 +11,6 @@
 const FName AGatebreaker::NodeLeftPart(TEXT("NodeLeft"));
 const FName AGatebreaker::NodeRightPart(TEXT("NodeRight"));
 const FName AGatebreaker::ChamberPart(TEXT("Chamber"));
-const FName AGatebreaker::CorePart(TEXT("Core"));
 
 AGatebreaker::AGatebreaker()
 {
