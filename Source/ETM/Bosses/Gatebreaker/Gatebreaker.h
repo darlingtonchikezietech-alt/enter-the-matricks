@@ -9,15 +9,13 @@
 // (240 HP) is broken first. All targets are weak points (x2, P-02); everything else is immune armour.
 // Missed windows simply repeat, so the fight cannot softlock.
 //
-// The boss is not pooled. Place it in the level; it activates itself when the encounter director starts
-// BossPhaseName, and tells the director to complete that phase when it dies (also after a retry).
+// Targets, armour, waking and retries are in ABossBase.
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Enemies/Base/EnemyBase.h"
+#include "Bosses/Base/BossBase.h"
 #include "Gatebreaker.generated.h"
 
-class AEncounterDirector;
 class UAudioComponent;
 class UGatebreakerEffectsComponent;
 class USoundBase;
@@ -42,37 +40,23 @@ enum class EGatebreakerAttack : uint8
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnGatebreakerPhaseChanged, EGatebreakerPhase, NewPhase);
-/** A target opened or closed. Target is NodeLeft, NodeRight, Chamber or Core. Seconds is the window length when opening. */
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnGatebreakerTargetExposed, FName, Target, bool, bExposed, float, Seconds);
-/** A hit struck immune armour (deflection feedback, bible section 9). */
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnGatebreakerDeflected, FVector, Location);
 
 UCLASS()
-class ETM_API AGatebreaker : public AEnemyBase
+class ETM_API AGatebreaker : public ABossBase
 {
 	GENERATED_BODY()
 
 public:
 	AGatebreaker();
-	virtual void Tick(float DeltaSeconds) override;
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 
 	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") EGatebreakerPhase GetBossPhase() const { return BossPhase; }
 	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") EGatebreakerAttack GetCurrentAttack() const { return CurrentAttack; }
-	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") bool IsTargetExposed(FName Target) const;
-	/** The open target, so guided missiles strike it and not the immune hull. The hull's middle while everything is shut. */
-	virtual FVector GetAimPoint() const override;
+	virtual UStaticMeshComponent* GetTargetMesh(FName TargetName) const override;
 	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") float GetCoreHealth() const { return GetPartHealth(CorePart); }
 	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") float GetCoreOpenRemaining() const { return CoreOpenRemaining; }
 	/** How many times the core has opened since activation. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") int32 GetCoreExposureCount() const { return CoreExposureCount; }
-	UFUNCTION(BlueprintPure, Category = "ETM|Gatebreaker") int32 GetDeflectedCount() const { return DeflectedCount; }
-
-	/** Binds to a director (unbinding any previous one). Called at BeginPlay for a director set in the level. */
-	UFUNCTION(BlueprintCallable, Category = "ETM|Gatebreaker") void SetDirector(AEncounterDirector* InDirector);
-
-	/** One simulation step without the world's tick: state timers, then behaviour. For tests and tools. */
-	void SimulateStep(float DeltaSeconds);
 
 	// ---- Target names: also the component tags on the target meshes ----
 	static const FName NodeLeftPart;
@@ -97,17 +81,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Gatebreaker|Prototype") float ArtilleryTelegraphSeconds = 2.f;
 
 	// ---- Wiring ----
-	/** The rig. If unset, the first local player's pawn. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ETM|Gatebreaker") TObjectPtr<AActor> Target;
-	/** Director whose BossPhaseName phase activates this boss, and which is told when it dies. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ETM|Gatebreaker") TObjectPtr<AEncounterDirector> Director;
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Gatebreaker") FName BossPhaseName = TEXT("Gatebreaker");
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Gatebreaker") TObjectPtr<USoundBase> FurnaceChargeSound;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Gatebreaker") TObjectPtr<USoundBase> ArtilleryChargeSound;
 
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Gatebreaker") FOnGatebreakerPhaseChanged OnBossPhaseChanged;
-	UPROPERTY(BlueprintAssignable, Category = "ETM|Gatebreaker") FOnGatebreakerTargetExposed OnTargetExposed;
-	UPROPERTY(BlueprintAssignable, Category = "ETM|Gatebreaker") FOnGatebreakerDeflected OnDeflected;
 
 	// ---- Placeholder geometry (replaced by final art in T-0034) ----
 	UPROPERTY(VisibleAnywhere, Category = "ETM|Gatebreaker") TObjectPtr<UStaticMeshComponent> Hull;
@@ -126,30 +103,21 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "ETM|Gatebreaker") TObjectPtr<UGatebreakerEffectsComponent> Effects;
 
 protected:
-	virtual void BeginPlay() override;
-	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void UpdateBehavior(float DeltaSeconds) override;
+	virtual void AdvanceEffects(float DeltaSeconds) override;
+	virtual TConstArrayView<FName> GetTargetNames() const override;
+	virtual UStaticMeshComponent* GetTargetShutter(FName TargetName) const override;
 	virtual void HandleStateChanged(EEnemyState NewState, EEnemyState OldState) override;
 	virtual void HandlePartBroken(const FEnemyPart& Part) override;
 	virtual void ResolveAttack(AActor* AttackTarget, float Damage) override;
 
 private:
-	void UpdateBehavior(float DeltaSeconds);
 	void UpdateNodeWindows(float DeltaSeconds);
 	void StartAttack();
 	void EndFurnace(bool bInterrupted);
 	void OpenCore(float Seconds);
-	void SetExposed(FName TargetName, bool bExposed, float Seconds = 0.f);
 	void SetBossPhase(EGatebreakerPhase NewPhase);
-	void CloseEverything();
-	void ResetPart(FName PartName);
-	AActor* ResolveTarget();
-	UStaticMeshComponent* MeshFor(FName TargetName) const;
-	UStaticMeshComponent* ShutterFor(FName TargetName) const;
 
-	UFUNCTION() void HandleDirectorPhaseStarted(int32 PhaseIndex, FName PhaseName);
-
-	FTransform HomeTransform;
-	TSet<FName> Exposed;
 	EGatebreakerPhase BossPhase = EGatebreakerPhase::Dormant;
 	EGatebreakerAttack CurrentAttack = EGatebreakerAttack::None;
 	float AttackCooldown = 0.f;
@@ -157,7 +125,6 @@ private:
 	float NodeTimer = 0.f;
 	int32 NodeTurn = 0;
 	int32 CoreExposureCount = 0;
-	int32 DeflectedCount = 0;
 	bool bNodeWindowOpen = false;
 	bool bArtilleryNext = false;
 };

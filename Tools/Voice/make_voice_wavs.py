@@ -95,7 +95,7 @@ def main():
     names = [r[0] for r in rows]
     game = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "Source/ETM").rglob("*.cpp") if p != SOURCE and "Tests" not in p.parts)
     unused = [n for n in names if f'"{n}"' not in game]
-    assert len(set(names)) == len(names) and 35 <= len(names) <= 45, f"{len(names)} lines; the bible asks for 35 to 45"
+    assert len(set(names)) == len(names) and 35 <= len(names) <= 51, f"{len(names)} lines; the bible asks for about 35 to 45 (51 with the Conductor, P-37)"
     assert not unused, f"nothing in the game says: {unused}"
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "Saved/Voice"
     out.mkdir(parents=True, exist_ok=True)

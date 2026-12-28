@@ -113,11 +113,14 @@ def build():
         block("RelayShaft_Side" + side, "Greybox/Centre", unreal.Vector((FAR_WALL_X + shaft_back) / 2, sign * (shaft_half + 20), 1000), (shaft_back - FAR_WALL_X, 40, 2000))
     block("RelayShaft_Floor", "Greybox/Centre", unreal.Vector((FAR_WALL_X + shaft_back) / 2, 0, -5), (shaft_back - FAR_WALL_X, shaft_half * 2, 10))
     # The Conductor (T-0028 builds the boss): a suspended relay engine with folded antenna limbs, high in the shaft.
+    # It sleeps here during the waves. The boss itself (AConductor) hides these when it wakes and comes out.
     conductor = unreal.Vector(FAR_WALL_X + 380, 0, 1050)
-    block("Conductor_Silhouette", "Greybox/Centre", conductor, (300, 420, 260))
-    block("Conductor_Tether", "Greybox/Centre", unreal.Vector(conductor.x, 0, 1650), (40, 40, 900))
+    sleeping = [block("Conductor_Silhouette", "Greybox/Centre", conductor, (300, 420, 260)),
+                block("Conductor_Tether", "Greybox/Centre", unreal.Vector(conductor.x, 0, 1650), (40, 40, 900))]
     for side, sign in (("L", -1), ("R", 1)):
-        block("Conductor_Limb" + side, "Greybox/Centre", unreal.Vector(conductor.x - 60, sign * 300, 900), (60, 60, 380), 0.0, sign * 25.0)
+        sleeping.append(block("Conductor_Limb" + side, "Greybox/Centre", unreal.Vector(conductor.x - 60, sign * 300, 900), (60, 60, 380), 0.0, sign * 25.0))
+    for actor in sleeping:
+        actor.set_editor_property("tags", ["ETM.ConductorSilhouette"])
     block("EmergencyShutter_Housing", "Greybox/Centre", unreal.Vector(FAR_WALL_X - 40, 0, WALL_HEIGHT - 60), (80, shaft_half * 2 + 120, 120))
 
     objective = actors.spawn_actor_from_class(unreal.MissionObjective, unreal.Vector(350, 0, 0), unreal.Rotator(0, 0, 0))

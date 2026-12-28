@@ -358,7 +358,7 @@ bool FETMFlowLevelPhasesTest::RunTest(const FString&)
 			}
 		}
 		TestTrue(FString::Printf(TEXT("L%d is finite (%d enemies)"), Level + 1, Enemies), Enemies > 0 && Enemies <= 60);
-		TestEqual(FString::Printf(TEXT("L%d has a boss only in Level 1"), Level + 1), Phases.ContainsByPredicate([](const FEncounterPhase& P) { return P.bBossPhase; }), Level == 0);
+		TestTrue(FString::Printf(TEXT("L%d has a boss"), Level + 1), Phases.ContainsByPredicate([](const FEncounterPhase& P) { return P.bBossPhase; }));
 		TestTrue(TEXT("First phase records a start checkpoint for retries"), Phases[0].bCheckpointOnStart);
 		// Owner headset test (T-0056): steady pressure, and drones from more than one side.
 		TestTrue(FString::Printf(TEXT("L%d spawn gaps at most 2.5 s (longest %.1f)"), Level + 1, LongestGap), LongestGap <= 2.5f);

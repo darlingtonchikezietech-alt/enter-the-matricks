@@ -238,7 +238,7 @@ void AEncounterDirector::AdvanceDirector(float DeltaSeconds)
 	MissionTime += DeltaSeconds;
 	PruneLive();
 	SkipQuiet();
-	TrySpawn();
+	if (!bPhaseCompletedExternally) TrySpawn(); // reinforcements stop when the boss falls (bible section 10)
 
 	if (ShouldTransition())
 	{

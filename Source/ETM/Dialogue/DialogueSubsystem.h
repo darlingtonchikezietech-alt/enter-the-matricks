@@ -8,6 +8,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Core/Flow/CampaignFlowTypes.h"
+#include "Bosses/Conductor/Conductor.h"
 #include "Bosses/Gatebreaker/Gatebreaker.h"
 #include "Dialogue/DialogueModel.h"
 #include "Objectives/MissionTypes.h"
@@ -56,6 +57,8 @@ private:
 	void WatchRig(const AXRSeatedRigPawn* Rig);
 	void WatchEnemies();
 	void WatchBoss();
+	void WatchGatebreaker(const AGatebreaker* Boss);
+	void WatchConductor(const AConductor* Boss);
 	void Present(const ETMDialogue::FLine* Line);
 	AXRSeatedRigPawn* FindRig() const;
 
@@ -72,6 +75,9 @@ private:
 	EMissionState SeenMission = EMissionState::Idle;
 	EGatebreakerPhase SeenBossPhase = EGatebreakerPhase::Dormant;
 	EGatebreakerAttack SeenAttack = EGatebreakerAttack::None;
+	EConductorPhase SeenConductorPhase = EConductorPhase::Dormant;
+	int32 SeenPairsLost = 0;
+	bool bSeenSweep = false;
 	bool bSeenCoreOpen = false;
 	bool bSeenOverheat[2] = { false, false };
 	float SeenAbsorbed = 0.f;

@@ -6,39 +6,19 @@
 #include "ETM.h"
 #include "Components/AudioComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/DamageEvents.h"
 #include "Engine/World.h"
-#include "Kismet/GameplayStatics.h"
 
 const FName AGatebreaker::NodeLeftPart(TEXT("NodeLeft"));
 const FName AGatebreaker::NodeRightPart(TEXT("NodeRight"));
 const FName AGatebreaker::ChamberPart(TEXT("Chamber"));
 const FName AGatebreaker::CorePart(TEXT("Core"));
 
-namespace
-{
-	FEnemyPart MakeBossPart(FName Name, float Health, bool bInterrupts)
-	{
-		FEnemyPart Part;
-		Part.PartName = Name;
-		Part.MaxHealth = Health;
-		Part.bInterruptOnBreak = bInterrupts;
-		return Part;
-	}
-}
-
 AGatebreaker::AGatebreaker()
 {
-	MaxHealth = 100000.f;       // unused: the hull is immune and the boss dies when its core breaks
+	BossPhaseName = TEXT("Gatebreaker");
 	SpawnDuration = 3.f;        // tears open the blast door and locks in; no attacks meanwhile
 	StaggerDuration = 1.f;      // the interrupted-furnace recoil
 	DeathDuration = 4.f;        // collapse
-	bExplodeOnDeath = false;    // the collapse is its own death sequence
-	StaggerDamageThreshold = 0.f;
-	bUsesAttackToken = false;   // the boss always gets its attack; the boss phase sets adds to 1 token (see header)
-	// Keep the actor after death (parked, not destroyed): a failure after the boss dies retries the boss
-	// checkpoint, and the director's rebuilt boss phase must find a boss to reactivate.
-	MarkPooled();
 
 	// P-02/P-09: nodes, charge chamber and core are designated weak points; breaking the chamber interrupts.
 	Parts = {
@@ -90,66 +70,22 @@ AGatebreaker::AGatebreaker()
 	Effects->SetupAttachment(SceneRoot);
 }
 
-void AGatebreaker::BeginPlay()
+void AGatebreaker::AdvanceEffects(float DeltaSeconds)
 {
-	Super::BeginPlay();
-	HomeTransform = GetActorTransform();
-	SetDirector(Director);
-}
-
-void AGatebreaker::EndPlay(const EEndPlayReason::Type EndPlayReason)
-{
-	SetDirector(nullptr);
-	Super::EndPlay(EndPlayReason);
-}
-
-void AGatebreaker::SetDirector(AEncounterDirector* InDirector)
-{
-	if (Director && Director != InDirector)
-	{
-		Director->OnPhaseStarted.RemoveDynamic(this, &AGatebreaker::HandleDirectorPhaseStarted);
-	}
-	Director = InDirector;
-	if (Director)
-	{
-		Director->OnPhaseStarted.AddUniqueDynamic(this, &AGatebreaker::HandleDirectorPhaseStarted);
-	}
-}
-
-void AGatebreaker::HandleDirectorPhaseStarted(int32 PhaseIndex, FName PhaseName)
-{
-	// Also fires when a retry rebuilds the boss phase: the boss comes back at full health (P-04).
-	if (PhaseName == BossPhaseName && !IsActive())
-	{
-		Activate(HomeTransform);
-	}
-}
-
-void AGatebreaker::Tick(float DeltaSeconds)
-{
-	Super::Tick(DeltaSeconds);
-	UpdateBehavior(DeltaSeconds);
 	Effects->Advance(DeltaSeconds);
-}
-
-void AGatebreaker::SimulateStep(float DeltaSeconds)
-{
-	AdvanceState(DeltaSeconds);
-	UpdateBehavior(DeltaSeconds);
-	Effects->Advance(DeltaSeconds);
-}
-
-AActor* AGatebreaker::ResolveTarget()
-{
-	if (!Target) Target = UGameplayStatics::GetPlayerPawn(this, 0);
-	return Target;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Targets
 // ---------------------------------------------------------------------------------------------
 
-UStaticMeshComponent* AGatebreaker::MeshFor(FName TargetName) const
+TConstArrayView<FName> AGatebreaker::GetTargetNames() const
+{
+	static const FName Names[] = { CorePart, ChamberPart, NodeLeftPart, NodeRightPart };
+	return Names;
+}
+
+UStaticMeshComponent* AGatebreaker::GetTargetMesh(FName TargetName) const
 {
 	if (TargetName == NodeLeftPart) return NodeLeft;
 	if (TargetName == NodeRightPart) return NodeRight;
@@ -158,7 +94,7 @@ UStaticMeshComponent* AGatebreaker::MeshFor(FName TargetName) const
 	return nullptr;
 }
 
-UStaticMeshComponent* AGatebreaker::ShutterFor(FName TargetName) const
+UStaticMeshComponent* AGatebreaker::GetTargetShutter(FName TargetName) const
 {
 	if (TargetName == NodeLeftPart) return NodeLeftShutter;
 	if (TargetName == NodeRightPart) return NodeRightShutter;
@@ -167,88 +103,8 @@ UStaticMeshComponent* AGatebreaker::ShutterFor(FName TargetName) const
 	return nullptr;
 }
 
-bool AGatebreaker::IsTargetExposed(FName TargetName) const
-{
-	return Exposed.Contains(TargetName);
-}
-
-FVector AGatebreaker::GetAimPoint() const
-{
-	if (Core && IsTargetExposed(CorePart)) return Core->GetComponentLocation();
-	if (Chamber && IsTargetExposed(ChamberPart)) return Chamber->GetComponentLocation();
-	if (NodeLeft && IsTargetExposed(NodeLeftPart)) return NodeLeft->GetComponentLocation();
-	if (NodeRight && IsTargetExposed(NodeRightPart)) return NodeRight->GetComponentLocation();
-	return Super::GetAimPoint();
-}
-
-void AGatebreaker::SetExposed(FName TargetName, bool bExposedNow, float Seconds)
-{
-	if (bExposedNow && IsPartBroken(TargetName)) return;
-	const bool bWas = Exposed.Contains(TargetName);
-	if (bExposedNow) Exposed.Add(TargetName); else Exposed.Remove(TargetName);
-
-	if (UStaticMeshComponent* Mesh = MeshFor(TargetName))
-	{
-		Mesh->SetCollisionEnabled(bExposedNow ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
-	}
-	if (UStaticMeshComponent* Shutter = ShutterFor(TargetName))
-	{
-		Shutter->SetVisibility(!bExposedNow);
-	}
-	if (bWas != bExposedNow)
-	{
-		OnTargetExposed.Broadcast(TargetName, bExposedNow, Seconds);
-	}
-}
-
-void AGatebreaker::CloseEverything()
-{
-	for (const FName TargetName : { NodeLeftPart, NodeRightPart, ChamberPart, CorePart })
-	{
-		SetExposed(TargetName, false);
-	}
-}
-
-void AGatebreaker::ResetPart(FName PartName)
-{
-	// The charge chamber is rebuilt for every furnace attack; Parts is the base class's public part list.
-	for (FEnemyPart& Part : Parts)
-	{
-		if (Part.PartName == PartName)
-		{
-			Part.Health = Part.MaxHealth;
-			Part.bBroken = false;
-		}
-	}
-}
-
 float AGatebreaker::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
 {
-	const UPrimitiveComponent* HitComponent = nullptr;
-	if (DamageEvent.IsOfType(FPointDamageEvent::ClassID))
-	{
-		HitComponent = static_cast<const FPointDamageEvent&>(DamageEvent).HitInfo.GetComponent();
-	}
-
-	// Only an exposed target takes damage. Everything else is immune armour with deflection feedback,
-	// including damage that names no component, so nothing can wear the boss down outside its windows.
-	bool bOnExposedTarget = false;
-	for (const FName TargetName : Exposed)
-	{
-		if (HitComponent && HitComponent->ComponentHasTag(TargetName)) bOnExposedTarget = true;
-	}
-	if (!bOnExposedTarget)
-	{
-		if (IsActive())
-		{
-			++DeflectedCount;
-			const FVector Where = DamageEvent.IsOfType(FPointDamageEvent::ClassID)
-				? FVector(static_cast<const FPointDamageEvent&>(DamageEvent).HitInfo.ImpactPoint) : GetActorLocation();
-			OnDeflected.Broadcast(Where);
-		}
-		return 0.f;
-	}
-
 	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 
 	// P-10: phase 3 starts once the core is at or below 30%.
@@ -308,7 +164,6 @@ void AGatebreaker::HandleStateChanged(EEnemyState NewState, EEnemyState OldState
 	case EEnemyState::Spawning:
 		Effects->Reset();
 		CloseEverything();
-		Exposed.Reset();
 		CurrentAttack = EGatebreakerAttack::None;
 		CoreOpenRemaining = 0.f;
 		CoreExposureCount = 0;
@@ -375,7 +230,7 @@ void AGatebreaker::StartAttack()
 	if (!BeginAttack(Rig, FurnaceDamage, FurnaceChargeSeconds)) return;
 	CurrentAttack = EGatebreakerAttack::Furnace;
 	bArtilleryNext = BossPhase == EGatebreakerPhase::Collapse; // phase 3 alternates artillery and furnace
-	ResetPart(ChamberPart);
+	ResetPart(ChamberPart); // rebuilt for every furnace attack
 	SetExposed(ChamberPart, true, FurnaceChargeSeconds); // the chamber is the furnace's shape cue and its weak point
 	if (ChargeAudio && FurnaceChargeSound) { ChargeAudio->SetSound(FurnaceChargeSound); ChargeAudio->Play(); }
 }

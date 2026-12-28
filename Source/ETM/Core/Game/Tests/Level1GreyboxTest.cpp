@@ -5,6 +5,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "Bosses/Conductor/Conductor.h"
 #include "Bosses/Gatebreaker/Gatebreaker.h"
 #include "Combat/IntegrityComponent.h"
 #include "Core/Flow/CampaignFlow.h"
@@ -14,6 +15,7 @@
 #include "Objectives/MissionObjective.h"
 #include "Objectives/MissionStateSubsystem.h"
 #include "Player/XRSeatedRigPawn.h"
+#include "UI/HUDPresenterComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -231,6 +233,16 @@ bool FETMLevel2LayoutTest::RunTest(const FString&)
 		TestTrue(TEXT("Conductor in the centre lane"), FMath::Abs(InRig(Box.GetCenter()).Y) < 200.f);
 		const FString Blocker = Layout.FirstBlocker(Box.GetCenter(), Conductor[0]);
 		TestTrue(FString::Printf(TEXT("Conductor visible from the seat (blocked by '%s')"), *Blocker), Blocker.IsEmpty());
+		// T-0028: the sleeping shape gives way to the boss, which comes from the same place.
+		const AConductor* Boss = GetDefault<AConductor>();
+		const FTransform Fight(FRotator(0.f, 180.f, 0.f), FVector(2400.f, 0.f, Boss->EntranceHeight));
+		TestTrue(TEXT("The boss starts where it slept"), Fight.TransformPosition(Boss->ArrivalOffset).Equals(Box.GetCenter(), 5.f));
+		for (const AStaticMeshActor* Shape : Layout.FindMeshes(TEXT("Conductor_"))) TestTrue(TEXT("Hidden when it wakes"), Shape->ActorHasTag(Boss->SilhouetteTag));
+		for (int32 i = 0; i < AConductor::PairCount * 2; ++i)
+		{
+			const FString Hidden = Layout.FirstBlocker(Fight.TransformPosition(AConductor::GetNodeLocation(i / 2, i % 2 == 0)));
+			TestTrue(FString::Printf(TEXT("Node %d of pair %d visible from the seat (blocked by '%s')"), i % 2, i / 2, *Hidden), Hidden.IsEmpty());
+		}
 	}
 
 	// The campaign plays this map as Level 2.
@@ -319,7 +331,7 @@ bool FETMLevel1BossTest::RunTest(const FString&)
 	Mode->SetFlow(Flow);
 	Mode->SetupArena();
 
-	AGatebreaker* Boss = Mode->GetBoss();
+	AGatebreaker* Boss = Cast<AGatebreaker>(Mode->GetBoss());
 	TestNotNull(TEXT("Level 1 has a boss"), Boss);
 	if (!Boss) return false;
 	TestFalse(TEXT("The boss waits, out of play, during the waves"), Boss->IsActive());
@@ -354,6 +366,77 @@ bool FETMLevel1BossTest::RunTest(const FString&)
 	for (float T = 0.f; T < 40.f && Flow->GetStage() == EETMFlowStage::Level; T += Frame72) Wrapper.TickTestWorld(Frame72);
 	TestEqual(TEXT("Then Level 1 is complete"), Flow->GetStage(), EETMFlowStage::LevelResults);
 	TestNotNull(TEXT("And the results appear"), Mode->GetPanel());
+	Wrapper.DestroyTestWorld(true);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMLevel2BossTest, "ETM.Level2.ConductorEndsTheCampaign", ETMLevelTestFlags)
+bool FETMLevel2BossTest::RunTest(const FString&)
+{
+	// T-0028: clear Level 2's waves, meet the Conductor over the centre entrance, fail once, beat it, see the ending.
+	FTestWorldWrapper Wrapper;
+	Wrapper.CreateTestWorld(EWorldType::Game);
+	Wrapper.BeginPlayInTestWorld();
+	UWorld* World = Wrapper.GetTestWorld();
+	AETMSandboxGameMode* Mode = World->GetAuthGameMode<AETMSandboxGameMode>();
+	if (!Mode) { AddError(TEXT("No sandbox game mode")); return false; }
+	World->SpawnActor<APlayerStart>(FVector(0.f, 0.f, 100.f), FRotator::ZeroRotator);
+	World->SpawnActor<AMissionObjective>(FVector(350.f, 0.f, 0.f), FRotator::ZeroRotator);
+	AEncounterDirector* Director = World->SpawnActor<AEncounterDirector>();
+	for (const float Yaw : { -35.f, 0.f, 35.f })
+	{
+		Director->Entrances.Add(World->SpawnActor<ATargetPoint>(FRotator(0.f, Yaw, 0.f).RotateVector(FVector(2400.f, 0.f, 0.f)), FRotator(0.f, Yaw + 180.f, 0.f)));
+	}
+	AXRSeatedRigPawn* Rig = World->SpawnActor<AXRSeatedRigPawn>(FVector(0.f, 0.f, 100.f), FRotator::ZeroRotator);
+	World->GetSubsystem<UMissionStateSubsystem>()->RegisterRig(Rig->RigIntegrity, Rig->Defense);
+	UETMCampaignFlow* Flow = NewObject<UETMCampaignFlow>();
+	Flow->Loader = [Flow](const FString&) { Flow->NotifyWorldReady(nullptr); };
+	const auto RunFlow = [Flow] { for (float T = 0.f; T < 3.f; T += Frame72) Flow->Tick(Frame72); };
+	Flow->StartCampaign();
+	RunFlow();
+	Flow->NotifyLevelComplete(nullptr);
+	Flow->Continue();
+	RunFlow();
+	TestEqual(TEXT("In Level 2"), Flow->GetLevelIndex(), 1);
+	Mode->SetFlow(Flow);
+	Mode->SetupArena();
+
+	AConductor* Boss = Cast<AConductor>(Mode->GetBoss());
+	TestNotNull(TEXT("Level 2's boss is the Conductor"), Boss);
+	if (!Boss) return false;
+	TestFalse(TEXT("It waits, out of play, during the waves"), Boss->IsActive());
+	const int32 BossPhase = Director->Phases.IndexOfByPredicate([](const FEncounterPhase& P) { return P.bBossPhase; });
+	int32 Adds = 0;
+	for (const FEncounterSpawnGroup& G : Director->Phases[BossPhase].Groups) Adds += G.Count;
+	TestEqual(TEXT("Up to 12 reinforcements"), Adds, 12);
+	for (float T = 0.f; T < 400.f && Director->GetPhaseIndex() < BossPhase; T += Frame72)
+	{
+		Wrapper.TickTestWorld(Frame72);
+		for (AEnemyBase* Enemy : Director->GetLiveEnemies()) Enemy->Kill();
+	}
+	TestTrue(TEXT("The waves lead to the boss"), Director->GetPhaseIndex() == BossPhase && Boss->IsActive());
+
+	Rig->RigIntegrity->ApplyIntegrityDamage(10000.f);
+	for (float T = 0.f; T < Mode->AutoRetrySeconds + 1.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestTrue(TEXT("Retry starts at the boss"), Director->GetPhaseIndex() == BossPhase && Boss->IsActive() && Director->GetState() == EEncounterState::Running);
+	for (float T = 0.f; T < 5.f && !Boss->HasOpenTarget(); T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestTrue(TEXT("Hanging over the centre entrance"), Boss->GetActorLocation().Equals(FVector(2400.f, 0.f, 650.f), 1.f));
+
+	// The HUD marks both nodes, with no countdown until one is broken.
+	Wrapper.TickTestWorld(Frame72);
+	TestEqual(TEXT("Two targets marked"), Rig->HUD->GetShownBossMarkerCount(), 2);
+	FVector At;
+	FString Text;
+	TestTrue(TEXT("Marked open"), Rig->HUD->GetBossMarker(0, At, Text) && Text == TEXT("[ OPEN ]"));
+
+	for (float T = 0.f; T < 20.f && Director->GetLiveCount() == 0; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestTrue(TEXT("Adds support it"), Director->GetLiveCount() > 0 && Director->GetLiveCount() <= 4);
+	Boss->Kill();
+	for (float T = 0.f; T < 4.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestNull(TEXT("The ending waits while it falls"), Mode->GetPanel());
+	TestEqual(TEXT("No adds left"), Director->GetLiveCount(), 0);
+	for (float T = 0.f; T < 20.f && Flow->GetStage() == EETMFlowStage::Level; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestEqual(TEXT("Then the ending"), Flow->GetStage(), EETMFlowStage::Ending);
 	Wrapper.DestroyTestWorld(true);
 	return true;
 }

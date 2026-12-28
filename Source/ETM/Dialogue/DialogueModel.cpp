@@ -27,6 +27,8 @@ namespace ETMDialogue
 			{ TEXT("M_L1_Relocate"), M, Story,    0.f,  TEXT("I'm moving your rig to the junction. One more stand.") },
 			{ TEXT("M_L2_Open"),     M, Required, 0.f,  TEXT("This junction is the last way out. Hold it until the train is through.") },
 			{ TEXT("M_L2_Wave2"),    M, Story,    0.f,  TEXT("Half the carriages are clear. A little longer.") },
+			{ TEXT("M_L2_Boss"),     M, Required, 0.f,  TEXT("That machine is giving the orders. Bring it down.") },
+			{ TEXT("M_L2_BossDown"), M, Required, 0.f,  TEXT("Signal's dead. They're losing each other.") },
 			{ TEXT("M_L2_Clear"),    M, Story,    0.f,  TEXT("Last carriage is clear. You bought us a tomorrow.") },
 			{ TEXT("M_Campaign"),    M, Story,    0.f,  TEXT("Everyone is through, Operator. Come home.") },
 			{ TEXT("M_Drain"),       M, Story,    45.f, TEXT("Something is draining the line. Cut it loose.") },
@@ -59,6 +61,10 @@ namespace ETMDialogue
 			{ TEXT("R_BossNodes"),   R, Story,    0.f,  TEXT("Core armor sealed. Destroy the side nodes.") },
 			{ TEXT("R_BossFurnace"), R, Urgent,   20.f, TEXT("Furnace charging. Shoot the chamber.") },
 			{ TEXT("R_BossArtillery"), R, Urgent, 20.f, TEXT("Artillery charging. Brace.") },
+			{ TEXT("R_SyncNodes"),   R, Story,    0.f,  TEXT("Two sync nodes. Break both together.") },
+			{ TEXT("R_SyncLost"),    R, Story,    15.f, TEXT("Too slow. The nodes have repaired.") },
+			{ TEXT("R_Sweep"),       R, Urgent,   20.f, TEXT("Sweep charging. Brace.") },
+			{ TEXT("R_Emitter"),     R, Urgent,   20.f, TEXT("Shoot the sweep emitter.") },
 			{ TEXT("R_CoreOpen"),    R, Urgent,   12.f, TEXT("Core exposed. Fire.") },
 		};
 	}

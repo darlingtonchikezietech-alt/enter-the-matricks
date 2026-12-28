@@ -1,6 +1,6 @@
 #include "Platform/SoakPilotSubsystem.h"
 #include "Platform/InterruptionSubsystem.h"
-#include "Bosses/Gatebreaker/Gatebreaker.h"
+#include "Bosses/Base/BossBase.h"
 #include "Core/Flow/CampaignFlow.h"
 #include "Core/Flow/CampaignFlowSubsystem.h"
 #include "Encounters/Level1Breach.h"
@@ -125,12 +125,9 @@ AEnemyBase* UETMSoakPilotSubsystem::PickTarget(const UWorld* World, const UCanno
 	for (TActorIterator<AEnemyBase> It(const_cast<UWorld*>(World)); It; ++It)
 	{
 		if (!It->IsThreat()) continue;
-		if (const AGatebreaker* Boss = Cast<AGatebreaker>(*It))
-		{
-			// Shut armour takes nothing, so leave him until something is open.
-			if (!Boss->IsTargetExposed(AGatebreaker::CorePart) && !Boss->IsTargetExposed(AGatebreaker::ChamberPart)
-				&& !Boss->IsTargetExposed(AGatebreaker::NodeLeftPart) && !Boss->IsTargetExposed(AGatebreaker::NodeRightPart)) continue;
-		}
+		// A boss's shut armour takes nothing, so leave it until something is open.
+		const ABossBase* Boss = Cast<ABossBase>(*It);
+		if (Boss && !Boss->HasOpenTarget()) continue;
 		const float Score = FVector::DotProduct(Aim, (It->GetAimPoint() - From).GetSafeNormal());
 		if (Score > BestScore)
 		{
