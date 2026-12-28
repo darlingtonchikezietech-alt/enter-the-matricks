@@ -34,7 +34,7 @@ namespace ETMLevel2
 	TArray<FEncounterPhase> MakeSchedule()
 	{
 		// Entrances: left trench, centre under the relay shaft, right above the balcony. Bombers and drones use the
-		// balcony, with a few drones from the left as the owner asked for Level 1 (T-0056).
+		// balcony and the space above the trench, as the owner asked for Level 1's drones (T-0056).
 		using namespace ETMSchedule;
 		using S = AShardling; using D = ANeedleDrone; using B = ABulwark; using L = ALanceWalker; using P = ASiphon; using C = ACradleBomber;
 
@@ -44,19 +44,22 @@ namespace ETMLevel2
 			Group<P>(2, Left, 15.f), Group<S>(2, Centre, 20.f), Group<P>(1, Centre, 24.f), Group<P>(1, Left, 28.f), Group<S>(2, Left, 31.f) });
 		Checkpoint(Trench, TEXT("Start"));
 
-		// 02:00 Bombers above shield carriers: one cannon for the pods, the other for the side nodes.
+		// 02:00 Bombers above shield carriers: one cannon for the pods, the other for the side nodes. They come in
+		// pairs, one from each side: the owner asked for more of them after the 29 Dec 2026 headset test.
 		FEncounterPhase Balcony = Row(TEXT("Signal: balcony"), 90.f, 7, TEXT(""), {
-			Group<C>(1, Right, 1.f), Group<B>(1, Centre, 3.f), Group<D>(2, Right, 8.f), Group<C>(1, Right, 14.f),
-			Group<B>(1, Centre, 18.f), Group<C>(1, Right, 23.f), Group<D>(2, Left, 27.f), Group<C>(1, Right, 32.f) });
+			Group<C>(1, Right, 1.f), Group<C>(1, Left, 2.f), Group<B>(1, Centre, 4.f), Group<D>(2, Right, 9.f),
+			Group<C>(1, Right, 14.f), Group<C>(1, Left, 15.f), Group<B>(1, Centre, 19.f), Group<C>(1, Left, 24.f),
+			Group<C>(1, Right, 25.f), Group<D>(2, Left, 29.f), Group<C>(1, Right, 34.f), Group<C>(1, Left, 35.f) });
 
 		// 03:30 Midpoint: repair, checkpoint, artillery with drains. Two carriages are out by now, as Mara says.
 		FEncounterPhase Shaft = Row(TEXT("Signal: relay shaft"), 90.f, 8, TEXT("M_L2_Wave2"), {
 			Group<L>(1, Centre, 1.f), Group<S>(2, Left, 4.f), Group<P>(1, Left, 8.f), Group<L>(1, Left, 13.f),
-			Group<S>(2, Centre, 17.f), Group<L>(1, Centre, 22.f), Group<P>(1, Centre, 25.f), Group<S>(2, Left, 28.f) });
+			Group<S>(2, Centre, 17.f), Group<L>(1, Centre, 22.f), Group<P>(1, Centre, 25.f), Group<S>(2, Left, 28.f),
+			Group<C>(1, Right, 32.f), Group<C>(1, Left, 33.f) });
 		Checkpoint(Shaft, TEXT("Midpoint"));
 		Shaft.RigRepairOnStart = 60.f; // P-05
 
-		// 05:00 The Conductor: four drones while the player learns the node pairs (the last of the 39), then up to
+		// 05:00 The Conductor: four drones while the player learns the node pairs (the storyboard's last), then up to
 		// 12 reinforcements for the junction, at most 4 at a time. They stop when it falls.
 		FEncounterPhase Fight = Row(GetDefault<AConductor>()->BossPhaseName, 270.f, 4, TEXT("M_L2_Boss"), {
 			Group<D>(2, Right, 8.f), Group<D>(2, Left, 20.f), Group<S>(2, Left, 32.f), Group<P>(1, Centre, 44.f),
@@ -89,9 +92,11 @@ namespace ETMLevel2
 
 	FVector BomberHover(int32 Index)
 	{
-		// Over the centre lane, where the shield carriers walk, spread so that no two hang together.
+		// Over the centre lane, where the shield carriers walk, spread so that no two hang together. Each pair crosses
+		// to its own side.
 		static const FVector Places[HoverCount] = {
-			FVector(1250.f, 400.f, 430.f), FVector(1350.f, -130.f, 500.f), FVector(1350.f, 190.f, 540.f), FVector(1250.f, -400.f, 430.f) };
+			FVector(1250.f, 400.f, 430.f), FVector(1250.f, -400.f, 430.f), FVector(1350.f, 140.f, 520.f), FVector(1350.f, -140.f, 520.f),
+			FVector(1600.f, -560.f, 560.f), FVector(1600.f, 560.f, 560.f), FVector(1050.f, 130.f, 330.f), FVector(1050.f, -130.f, 330.f) };
 		return Places[FMath::Abs(Index) % HoverCount];
 	}
 }
@@ -155,6 +160,10 @@ void ALevel2Signal::HandleEnemySpawned(AEnemyBase* Enemy, int32 PhaseIndex, int3
 {
 	ACradleBomber* Bomber = Cast<ACradleBomber>(Enemy);
 	if (!Bomber || !Rig || !Director) return;
+	// The left entrance is at floor level: they arrive above it.
+	FVector At = Bomber->GetActorLocation();
+	At.Z = FMath::Max(At.Z, Rig->GetActorLocation().Z + 350.f);
+	Bomber->SetActorLocation(At);
 	// By their order in the phase, so a retry repeats it: the rig and the junction in turn.
 	int32 Order = 0;
 	for (int32 G = 0; G < GroupIndex; ++G) if (Director->Phases[PhaseIndex].Groups[G].EnemyClass == Enemy->GetClass()) ++Order;

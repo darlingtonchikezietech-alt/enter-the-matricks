@@ -13,6 +13,7 @@
 #include "Enemies/Archetypes/NeedleDrone.h"
 #include "Enemies/Base/EnemyPoolSubsystem.h"
 #include "Objectives/MissionObjective.h"
+#include "Weapons/CannonComponent.h"
 #include "Objectives/MissionTypes.h"
 #include "Combat/IntegrityComponent.h"
 #include "Combat/DefenseComponent.h"
@@ -254,9 +255,13 @@ bool FETMCradleTest::RunTest(const FString&)
 	const FVector Hang = W.RigActor->GetActorLocation() + FVector(1200.f, 300.f, 400.f);
 	Third->SetHoverLocation(Hang);
 	const float Before = W.Rig->GetCurrent();
+	Run(Third, 0.7f);
+	W.Shoot(Third, Third->Pod, BodyShot);
+	TestTrue(TEXT("On the way in a shot at the pod is only a hit on the carrier"), Third->IsThreat() && Third->GetHealth() == 120.f && !Third->Pod->ComponentHasTag(ETMTags::WeakPoint));
 	TestTrue(TEXT("Hangs where it was told"), RunUntil(Third, [Third] { return Third->GetState() == EEnemyState::Attacking; }, 20.f) && Third->GetActorLocation().Equals(Hang, 25.f));
 	Run(Third, 1.2f);
 	TestTrue(TEXT("Pod still in the cradle"), FVector::Dist(Third->Pod->GetComponentLocation(), Hang) < 100.f);
+	TestTrue(TEXT("Open once it warns"), Third->Pod->ComponentHasTag(ETMTags::WeakPoint));
 	Run(Third, 0.7f);
 	const float Reach = FVector::Dist(Third->Pod->GetComponentLocation(), W.RigActor->GetActorLocation());
 	TestTrue(FString::Printf(TEXT("Pod close, not in the face (%.0f cm)"), Reach), Reach < 600.f && Reach > 240.f);

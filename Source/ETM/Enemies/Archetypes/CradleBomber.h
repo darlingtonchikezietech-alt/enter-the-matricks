@@ -49,7 +49,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|CradleBomber|Prototype") float ThrowProgress = 0.65f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|CradleBomber|Prototype") float RearmSeconds = 5.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|CradleBomber|Prototype") float HoverHeight = 600.f;
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|CradleBomber|Prototype") float MoveSpeed = 300.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|CradleBomber|Prototype") float MoveSpeed = 600.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|CradleBomber") TObjectPtr<USoundBase> WarningSound;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ETM|CradleBomber") TObjectPtr<UStaticMeshComponent> Carrier;
@@ -64,6 +64,8 @@ private:
 	void UpdateBehavior(float DeltaSeconds);
 	void SetPodPresent(bool bPresent);
 	void PlacePod(float Progress);
+	/** Open: a weak point that takes the carrier with it. Shut, on the way in: part of the carrier, so one shot does not end it. */
+	void SetPodOpen(bool bOpen);
 	AActor* ResolveTarget();
 
 	UPROPERTY(Transient) TWeakObjectPtr<AActor> Target;

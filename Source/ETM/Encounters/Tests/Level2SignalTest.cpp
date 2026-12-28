@@ -40,9 +40,9 @@ namespace
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMSignalScheduleTest, "ETM.Level2.ScheduleMatchesStoryboard", ETMSignalTestFlags)
 bool FETMSignalScheduleTest::RunTest(const FString&)
 {
-	// Bible section 10, row by row. The arrival is part of the first row, and the Conductor's three rows are one phase.
+	// Bible section 10, row by row, with six more Cradle Bombers (owner, 29 Dec 2026). The arrival is part of the first row, and the Conductor's three rows are one phase.
 	const FSignalRow Rows[] = {
-		{ 120.f, 7, 8, 0, 0, 6, 0, 0 }, { 90.f, 7, 0, 4, 2, 0, 0, 4 }, { 90.f, 8, 6, 0, 0, 2, 3, 0 },
+		{ 120.f, 7, 8, 0, 0, 6, 0, 0 }, { 90.f, 7, 0, 4, 2, 0, 0, 8 }, { 90.f, 8, 6, 0, 0, 2, 3, 2 },
 		{ 270.f, 4, 8, 4, 0, 4, 0, 0 }, { 30.f, 0, 0, 0, 0, 0, 0, 0 },
 	};
 	const TArray<FEncounterPhase> Phases = ETMLevel2::MakeSchedule();
@@ -57,7 +57,7 @@ bool FETMSignalScheduleTest::RunTest(const FString&)
 		for (const FEncounterSpawnGroup& G : P.Groups)
 		{
 			Count.FindOrAdd(G.EnemyClass) += G.Count;
-			// The bible's 39 include the drones that open the boss fight; its rows without them add up to 35.
+			// The storyboard's count includes the drones that open the boss fight.
 			if (!P.bBossPhase || G.EnemyClass == ANeedleDrone::StaticClass()) Waves += G.Count; else Reinforcements += G.Count;
 		}
 		if (P.Name != ETMLevel2::ExitPhase) TestTrue(Name + TEXT(": moves on when cleared"), P.bNoMinimumTime);
@@ -73,7 +73,7 @@ bool FETMSignalScheduleTest::RunTest(const FString&)
 		TestEqual(Name + TEXT(": Cradle Bombers"), Count.FindRef(ACradleBomber::StaticClass()), Rows[i].Bombers);
 		if (!P.StartLine.IsNone()) TestNotNull(Name + TEXT(": its line exists"), ETMDialogue::Find(P.StartLine));
 	}
-	TestEqual(TEXT("39 enemies"), Waves, 39);
+	TestEqual(TEXT("39 enemies and six more bombers"), Waves, 45);
 	TestEqual(TEXT("Up to 12 reinforcements"), Reinforcements, 12);
 	TestEqual(TEXT("Ten minutes on the storyboard"), Length, 600.f);
 	TestTrue(TEXT("Start"), Phases[0].bCheckpointOnStart);
@@ -202,7 +202,7 @@ bool FETMSignalPlayTest::RunTest(const FString&)
 	TestEqual(TEXT("The waves lead to the boss"), Director->GetPhaseIndex(), BossPhase);
 	TestTrue(FString::Printf(TEXT("Never more than 8 at once (%d)"), Most), Most <= 8);
 	TestTrue(FString::Printf(TEXT("Never more than about a second with nothing to shoot (%.1f s)"), LongestQuiet), LongestQuiet < 1.5f);
-	TestTrue(FString::Printf(TEXT("Bombers go for the rig (%d) and the junction (%d) in turn"), AtRig, AtJunction), AtRig == 2 && AtJunction == 2);
+	TestTrue(FString::Printf(TEXT("Bombers go for the rig (%d) and the junction (%d) in turn"), AtRig, AtJunction), AtRig == 5 && AtJunction == 5);
 	TestTrue(TEXT("P-38: the fight starts with at least 60% of the rig"), Rig->RigIntegrity->GetNormalized() >= 0.59f);
 
 	// The train waits for the boss, however long it lives.

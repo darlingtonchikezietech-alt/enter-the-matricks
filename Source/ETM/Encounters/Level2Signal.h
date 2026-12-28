@@ -1,5 +1,5 @@
 // Level 2 "The Last Signal": the full schedule and the small script that goes with it (T-0029).
-// Spec: bible section 10 (storyboard, 39 enemies, the last four with the boss, then up to 12 more), P-04, P-05, P-08 and P-14 (the last
+// Spec: bible section 10 (storyboard; 45 enemies with the owner's extra bombers, the last four with the boss, then up to 12 more), P-04, P-05, P-08 and P-14 (the last
 // carriage leaves only after the Conductor's core is destroyed).
 //
 // ALevel2Signal watches the encounter director. It drives the evacuation train out through the tunnel, one carriage
@@ -28,7 +28,7 @@ namespace ETMLevel2
 	extern ETM_API const FName TunnelTag;
 	extern ETM_API const FName JunctionGlowTag;
 	constexpr int32 CarriageCount = 4;
-	constexpr int32 HoverCount = 4;
+	constexpr int32 HoverCount = 8;
 	/** The parts of one carriage. 0 leaves first: it is the one nearest the tunnel. */
 	ETM_API FName CarriageTag(int32 Carriage);
 
