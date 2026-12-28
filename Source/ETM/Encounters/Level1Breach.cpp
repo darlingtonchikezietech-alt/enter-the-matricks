@@ -3,6 +3,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Encounters/EncounterDirector.h"
+#include "Encounters/ScheduleBuilder.h"
 #include "Enemies/Archetypes/Bulwark.h"
 #include "Enemies/Archetypes/LanceWalker.h"
 #include "Enemies/Archetypes/NeedleDrone.h"
@@ -25,48 +26,12 @@ namespace ETMLevel1
 	const FName RailwayPhase(TEXT("Breach: railway"));
 	const FName EvacLightTag(TEXT("ETM.EvacLight"));
 
-	namespace
-	{
-		constexpr int32 Left = 0, Centre = 1, Right = 2; // duct, blast door, conveyor and drone shaft
-
-		template <typename T>
-		FEncounterSpawnGroup Group(int32 Count, int32 Entrance, float Delay)
-		{
-			FEncounterSpawnGroup G;
-			G.EnemyClass = T::StaticClass();
-			G.Count = Count;
-			G.EntranceIndex = Entrance;
-			G.StartDelay = Delay;
-			G.Interval = 1.f;
-			return G;
-		}
-
-		FEncounterPhase Row(FName Name, float Slot, int32 MaxActive, const TCHAR* Line, TArray<FEncounterSpawnGroup> Groups)
-		{
-			FEncounterPhase P;
-			P.Name = Name;
-			P.SlotSeconds = Slot;
-			P.MaxActive = MaxActive;
-			P.StartLine = Line;
-			P.Groups = MoveTemp(Groups);
-			// Owner headset test, 28 Dec 2026: waiting in a cleared room is dull. The slots are pacing targets, not holds.
-			P.bNoMinimumTime = true;
-			P.MaxQuietSeconds = 1.f;
-			return P;
-		}
-
-		void Checkpoint(FEncounterPhase& P, const TCHAR* Name)
-		{
-			P.bCheckpointOnStart = true;
-			P.CheckpointName = Name;
-		}
-	}
-
 	TArray<FEncounterPhase> MakeSchedule()
 	{
 		// Groups follow each other quickly, and at once when the room is empty: the owner asked for steady pressure
 		// twice (T-0056, T-0026). The cap on active enemies protects slower players. Drones come mostly from the right (bible layout)
 		// with a few from the left, as the owner asked in the same test.
+		using namespace ETMSchedule;
 		using S = AShardling; using D = ANeedleDrone; using B = ABulwark; using L = ALanceWalker; using P = ASiphon;
 
 		// 00:00 Hit a target with each cannon and vent it. No enemies until both are understood.
@@ -104,12 +69,7 @@ namespace ETMLevel1
 		// three small adds at a time, from the duct, and one attack at a time besides the boss's own.
 		FEncounterPhase Boss = Row(GetDefault<AGatebreaker>()->BossPhaseName, 135.f, 3, TEXT("M_L1_Boss"), {
 			Group<S>(2, Left, 12.f), Group<S>(2, Left, 32.f), Group<S>(2, Left, 52.f) });
-		Boss.bBossPhase = true;
-		Boss.bCompleteWhenCleared = false;
-		Boss.MaxQuietSeconds = 0.f; // his adds keep their times: a pause from them is part of the fight
-		Boss.MaxConcurrentAttacks = 1;
-		Checkpoint(Boss, TEXT("Boss"));
-		Boss.bBossCheckpoint = true;
+		MakeBossRow(Boss);
 
 		// 09:30 Nothing left to fight: the last of the power reaches the railway.
 		FEncounterPhase Railway = Row(RailwayPhase, 30.f, 0, TEXT("M_L1_Clear"), {});

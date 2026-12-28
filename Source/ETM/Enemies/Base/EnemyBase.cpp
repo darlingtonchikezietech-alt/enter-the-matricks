@@ -438,6 +438,17 @@ void AEnemyBase::SetPartCollisionEnabled(FName PartName, bool bEnabled)
 
 FVector AEnemyBase::GetAimPoint() const
 {
-	// Not the actor's root, which is often at its feet.
-	return GetComponentsBoundingBox(/*bNonColliding*/ false).GetCenter();
+	// Not the actor's root, which is often at its feet, and not the middle of all the parts either: with a part gone
+	// that can be thin air (a Bulwark that lost a node, T-0029). The part nearest to that middle, at its own centre.
+	const FVector Middle = GetComponentsBoundingBox(/*bNonColliding*/ false).GetCenter();
+	FVector Best = Middle;
+	double BestDistance = TNumericLimits<double>::Max();
+	TInlineComponentArray<UPrimitiveComponent*> Primitives(this);
+	for (const UPrimitiveComponent* Primitive : Primitives)
+	{
+		if (!Primitive->IsRegistered() || !Primitive->IsQueryCollisionEnabled()) continue;
+		const double Distance = FVector::DistSquared(Primitive->Bounds.Origin, Middle);
+		if (Distance < BestDistance) { BestDistance = Distance; Best = Primitive->Bounds.Origin; }
+	}
+	return Best;
 }

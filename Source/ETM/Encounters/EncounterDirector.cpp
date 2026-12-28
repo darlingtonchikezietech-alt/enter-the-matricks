@@ -179,13 +179,13 @@ void AEncounterDirector::BeginPhase(int32 Index, bool bFromRetry)
 	if (!bFromRetry)
 	{
 		// Repair first, then the checkpoint, so a retry restores the repaired value (P-05).
-		if (Phase.RigRepairOnStart > 0.f)
+		if (Phase.RigRepairOnStart > 0.f || Phase.RigFloorOnStart > 0.f)
 		{
 			if (AActor* Rig = ResolveRig())
 			{
 				if (UIntegrityComponent* RigIntegrity = Rig->FindComponentByClass<UIntegrityComponent>())
 				{
-					RigIntegrity->Repair(Phase.RigRepairOnStart);
+					RigIntegrity->Repair(FMath::Max(Phase.RigRepairOnStart, Phase.RigFloorOnStart * RigIntegrity->GetMax() - RigIntegrity->GetCurrent()));
 				}
 			}
 		}

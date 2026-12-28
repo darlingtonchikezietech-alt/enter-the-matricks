@@ -155,13 +155,20 @@ def build():
     carriage_len, carriage_gap, carriage_h = 620.0, 60.0, 330.0
     for i in range(4):
         x = 150 + carriage_len / 2 + i * (carriage_len + carriage_gap)
-        block("Train_Carriage%d" % i, "Greybox/Left/Train", unreal.Vector(x, track_y, 40 + carriage_h / 2), (carriage_len, 260, carriage_h))
-        block("Train_Windows%d" % i, "Greybox/Left/Train", unreal.Vector(x, track_y + 131, 40 + carriage_h * 0.65), (carriage_len - 80, 4, 70))
+        body = block("Train_Carriage%d" % i, "Greybox/Left/Train", unreal.Vector(x, track_y, 40 + carriage_h / 2), (carriage_len, 260, carriage_h))
+        windows = block("Train_Windows%d" % i, "Greybox/Left/Train", unreal.Vector(x, track_y + 131, 40 + carriage_h * 0.65), (carriage_len - 80, 4, 70))
+        # ALevel2Signal drives them out during the level, the one nearest the tunnel first.
+        for part in (body, windows):
+            part.static_mesh_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+            part.set_editor_property("tags", ["ETM.TrainCarriage.%d" % (3 - i)])
     # Tunnel portal where the track leaves through the far wall (the train's exit, bible 08:00 beat).
     block("TunnelPortal_Lintel", "Greybox/Left", unreal.Vector(FAR_WALL_X - 60, track_y, 520), (80, 420, 80))
+    # Its dark mouth on the wall's face: the carriages pass into it and out of sight.
+    accent("TunnelPortal_Mouth", "Greybox/Left", unreal.Vector(FAR_WALL_X - 22, track_y, 240), (4, 380, 480), "Silhouette").set_editor_property("tags", ["ETM.TrainTunnel"])
     # Carriage counter on the side wall above the track (train progress, P-14).
     for i in range(8):
-        block("CarriageCounter_%d" % i, "Greybox/Left", unreal.Vector(400 + i * 280, -SIDE_WALL_Y + 40, 620), (30, 30, 30))
+        lamp = block("CarriageCounter_%d" % i, "Greybox/Left", unreal.Vector(400 + i * 280, -SIDE_WALL_Y + 40, 620), (30, 30, 30))
+        lamp.set_editor_property("tags", ["ETM.CarriageCounter"])  # ALevel2Signal lights them as carriages clear
 
     # --- Right: damaged transformer balcony --------------------------------------------------------------------
     yaw = LANE_YAW["Right"]
@@ -204,7 +211,7 @@ def build():
     director.set_folder_path("Gameplay")
     director.set_editor_property("entrances", entrances)
     director.set_editor_property("entrance_scatter", 120.0)
-    # Phases stay empty: the game mode plays the stand-in waves until the Level 2 schedule lands (T-0029).
+    # Phases stay empty: the game mode plays Level 2's schedule from code (ETMLevel2::MakeSchedule, T-0029).
 
     sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1500), unreal.Rotator(0, -50, 20))  # from behind the rig: faces toward the player are lit
     sun.set_actor_label("JunctionLight")
@@ -220,7 +227,7 @@ def build():
     for side, sign in (("L", -1), ("R", 1)):
         accent("RelayShaft_Glow" + side, "Colour/Centre", unreal.Vector(FAR_WALL_X - 25, sign * (shaft_half - 10), (WALL_HEIGHT - 150) / 2), (10, 20, WALL_HEIGHT - 150), "GlowEnemy")
     # Cyan band on the power junction: the thing you protect.
-    accent("PowerJunction_Glow", "Colour/Centre", unreal.Vector(350, 0, 92), (190, 250, 6), "GlowObjective")
+    accent("PowerJunction_Glow", "Colour/Centre", unreal.Vector(350, 0, 92), (190, 250, 6), "GlowObjective").set_editor_property("tags", ["ETM.JunctionGlow"])  # red while it is drained
     # Amber warning glow on each transformer face toward the rig.
     for i, d in enumerate((1300.0, 1700.0, 2100.0)):
         accent("Transformer_Glow%d" % i, "Colour/Right", along(LANE_YAW["Right"], d - 82, deck_w / 2 - 50, deck_z + 140), (4, 60, 40), "GlowHazard", LANE_YAW["Right"])
