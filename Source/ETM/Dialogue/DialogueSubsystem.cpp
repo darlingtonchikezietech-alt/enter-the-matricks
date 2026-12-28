@@ -256,7 +256,7 @@ void UETMDialogueSubsystem::WatchEnemies()
 	TSet<TWeakObjectPtr<AActor>> Now;
 	for (TActorIterator<AEnemyBase> It(GetWorld()); It; ++It)
 	{
-		if (!It->IsThreat() || It->IsA<AGatebreaker>()) continue;
+		if (!It->IsThreat() || It->IsA<ABossBase>()) continue;
 		Now.Add(*It);
 		if (It->IsA<ANeedleDrone>()) Say(TEXT("R_Drones"));
 		else if (It->IsA<ABulwark>()) Say(TEXT("R_Bulwark"));
@@ -271,9 +271,33 @@ void UETMDialogueSubsystem::WatchEnemies()
 
 void UETMDialogueSubsystem::WatchBoss()
 {
-	TActorIterator<AGatebreaker> It(GetWorld());
-	if (!It) return;
-	const AGatebreaker* Boss = *It;
+	TActorIterator<AGatebreaker> Gatebreaker(GetWorld());
+	if (Gatebreaker) WatchGatebreaker(*Gatebreaker);
+	TActorIterator<AConductor> Conductor(GetWorld());
+	if (Conductor) WatchConductor(*Conductor);
+}
+
+void UETMDialogueSubsystem::WatchConductor(const AConductor* Boss)
+{
+	if (Boss->GetBossPhase() != SeenConductorPhase)
+	{
+		SeenConductorPhase = Boss->GetBossPhase();
+		if (SeenConductorPhase == EConductorPhase::Synchronize) Say(TEXT("R_SyncNodes"));
+		else if (SeenConductorPhase == EConductorPhase::Destroyed) Say(TEXT("M_L2_BossDown"));
+	}
+	if (SeenConductorPhase == EConductorPhase::Dormant || SeenConductorPhase == EConductorPhase::Destroyed) return;
+	if (Boss->GetPairsLost() > SeenPairsLost) Say(TEXT("R_SyncLost"));
+	SeenPairsLost = Boss->GetPairsLost();
+	const bool bSweep = Boss->IsSweeping();
+	if (bSweep && !bSeenSweep) Say(Boss->IsTargetExposed(AConductor::EmitterPart) ? TEXT("R_Emitter") : TEXT("R_Sweep"));
+	bSeenSweep = bSweep;
+	const bool bOpen = Boss->IsTargetExposed(AConductor::CorePart);
+	if (bOpen && !bSeenCoreOpen) Say(TEXT("R_CoreOpen"));
+	bSeenCoreOpen = bOpen;
+}
+
+void UETMDialogueSubsystem::WatchGatebreaker(const AGatebreaker* Boss)
+{
 	if (Boss->GetBossPhase() != SeenBossPhase)
 	{
 		SeenBossPhase = Boss->GetBossPhase();

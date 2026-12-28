@@ -31,7 +31,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMDialogueLinesTest, "ETM.Dialogue.LinesAndRe
 bool FETMDialogueLinesTest::RunTest(const FString&)
 {
 	const int32 Count = ETMDialogue::Lines().Num();
-	TestTrue(FString::Printf(TEXT("35-45 lines (%d)"), Count), Count >= 35 && Count <= 45);
+	TestTrue(FString::Printf(TEXT("35-51 lines (%d)"), Count), Count >= 35 && Count <= 51);
 	USoundClass* Voice = LoadObject<USoundClass>(nullptr, TEXT("/Game/ETM/Audio/VO/SC_Dialogue.SC_Dialogue"));
 	TSet<FString> Ids;
 	for (const ETMDialogue::FLine& Line : ETMDialogue::Lines())

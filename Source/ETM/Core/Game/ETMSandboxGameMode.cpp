@@ -1,4 +1,5 @@
 #include "Core/Game/ETMSandboxGameMode.h"
+#include "Bosses/Conductor/Conductor.h"
 #include "Bosses/Gatebreaker/Gatebreaker.h"
 #include "Core/Flow/CampaignFlow.h"
 #include "Core/Flow/CampaignFlowSubsystem.h"
@@ -355,33 +356,37 @@ void AETMSandboxGameMode::StartEncounter(const TArray<FEncounterPhase>& Phases)
 
 void AETMSandboxGameMode::PlaceBoss()
 {
-	const FName BossPhase = GetDefault<AGatebreaker>()->BossPhaseName;
-	if (!Director->Phases.ContainsByPredicate([BossPhase](const FEncounterPhase& P) { return P.Name == BossPhase; })) return;
-	TActorIterator<AGatebreaker> Existing(GetWorld());
-	if (Existing)
+	const TSubclassOf<ABossBase> Classes[] = { AGatebreaker::StaticClass(), AConductor::StaticClass() };
+	for (const TSubclassOf<ABossBase>& Class : Classes)
 	{
-		Boss = *Existing;
-	}
-	else if (Director->Entrances.IsValidIndex(CentreEntrance) && Director->Entrances[CentreEntrance])
-	{
-		// Facing the rig, in front of the blast door. It stays hidden and harmless until its phase.
-		const AActor* Entrance = Director->Entrances[CentreEntrance];
-		FActorSpawnParameters Params;
-		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		Boss = GetWorld()->SpawnActor<AGatebreaker>(Entrance->GetActorLocation(), Entrance->GetActorRotation(), Params);
+		const ABossBase* Defaults = Class.GetDefaultObject();
+		if (!Director->Phases.ContainsByPredicate([Defaults](const FEncounterPhase& P) { return P.Name == Defaults->BossPhaseName; })) continue;
+		TActorIterator<ABossBase> Existing(GetWorld(), Class);
+		if (Existing)
+		{
+			Boss = *Existing;
+		}
+		else if (Director->Entrances.IsValidIndex(CentreEntrance) && Director->Entrances[CentreEntrance])
+		{
+			// Facing the rig, at the far end of the centre lane. It stays hidden and harmless until its phase.
+			const AActor* Entrance = Director->Entrances[CentreEntrance];
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Boss = GetWorld()->SpawnActor<ABossBase>(Class, Entrance->GetActorLocation() + FVector(0.f, 0.f, Defaults->EntranceHeight), Entrance->GetActorRotation(), Params);
+		}
+		break;
 	}
 	if (!Boss) return;
 	Boss->Target = FindRigPawn();
+	Boss->bAssisted = Flow && Flow->Store && Flow->Store->GetSettings().Difficulty == EETMDifficulty::Assisted;
 	Boss->SetDirector(Director);
 }
 
 TArray<FEncounterPhase> AETMSandboxGameMode::MakeLevelPhases(int32 LevelIndex)
 {
-	// Level 1 has its full schedule (T-0026). Level 2 plays a stand-in until T-0029, using the archetypes it
-	// introduces first. Entrances: 0 left duct/trench, 1 centre, 2 right conveyor/balcony.
-	// Owner headset test (T-0056): spawns were too slow, so gaps are 1.5-2.5 s and slots short (the P-13 60%
-	// rule holds a cleared phase until 60% of its slot); drones come from the left as well as the right. The
-	// real arenas keep the bible's layout (flyers on the right) unless the owner changes it.
+	// Level 1 has its full schedule (T-0026). Level 2 plays two stand-in waves until T-0029, then its boss (T-0028).
+	// Entrances: 0 left duct/trench, 1 centre, 2 right conveyor/balcony. Drones come from the left as well as the
+	// right (owner headset test, T-0056), and nobody waits in a cleared room (owner headset test, T-0026).
 	if (LevelIndex == 0) return ETMLevel1::MakeSchedule();
 	TArray<FEncounterPhase> Phases = {
 		Phase(TEXT("Signal: trench"), 25.f, 6, {
@@ -393,6 +398,32 @@ TArray<FEncounterPhase> AETMSandboxGameMode::MakeLevelPhases(int32 LevelIndex)
 			Group(AShardling::StaticClass(), 6, 1, 1.8f, 2.f) }, false),
 	};
 	Phases[1].StartLine = TEXT("M_L2_Wave2");
+
+	// The Conductor: drones while the player learns the node pairs, then small groups for the junction. 12 in all,
+	// at most 4 at a time and one attack at a time besides the boss's own (bible section 10). They stop when it falls.
+	FEncounterPhase Fight = Phase(*GetDefault<AConductor>()->BossPhaseName.ToString(), 150.f, 4, {
+		Group(ANeedleDrone::StaticClass(), 2, 2, 1.5f, 8.f),
+		Group(ANeedleDrone::StaticClass(), 2, 0, 1.5f, 20.f),
+		Group(AShardling::StaticClass(), 2, 0, 1.5f, 32.f),
+		Group(ASiphon::StaticClass(), 1, 1, 1.5f, 44.f),
+		Group(AShardling::StaticClass(), 2, 1, 1.5f, 56.f),
+		Group(ASiphon::StaticClass(), 1, 0, 1.5f, 70.f),
+		Group(AShardling::StaticClass(), 2, 0, 1.5f, 84.f) }, true);
+	Fight.bBossPhase = true;
+	Fight.bBossCheckpoint = true;
+	Fight.CheckpointName = TEXT("Boss");
+	Fight.bCompleteWhenCleared = false;
+	Fight.MaxConcurrentAttacks = 1;
+	Fight.StartLine = TEXT("M_L2_Boss");
+	Phases.Add(Fight);
+	for (FEncounterPhase& P : Phases)
+	{
+		P.bNoMinimumTime = true;
+		if (!P.bBossPhase) P.MaxQuietSeconds = 1.f;
+	}
+
+	// Nothing left to fight: time to see it fall before the ending.
+	Phases.Add(Phase(TEXT("Signal: exit"), 12.f, 0, {}, false));
 	return Phases;
 }
 

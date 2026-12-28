@@ -1,6 +1,6 @@
 #include "UI/HUDPresenterComponent.h"
 #include "ETM.h"
-#include "Bosses/Gatebreaker/Gatebreaker.h"
+#include "Bosses/Base/BossBase.h"
 #include "Combat/DefenseComponent.h"
 #include "Combat/IntegrityComponent.h"
 #include "Enemies/Archetypes/Siphon.h"
@@ -202,7 +202,7 @@ void UHUDPresenterComponent::RefreshSources()
 		}
 		Enemy->OnAttackTelegraph.AddUniqueDynamic(this, &UHUDPresenterComponent::HandleAttackTelegraph);
 		Enemy->OnStateChanged.AddUniqueDynamic(this, &UHUDPresenterComponent::HandleEnemyStateChanged);
-		if (AGatebreaker* Boss = Cast<AGatebreaker>(Enemy))
+		if (ABossBase* Boss = Cast<ABossBase>(Enemy))
 		{
 			BoundBosses.Add(Boss);
 			Boss->OnTargetExposed.AddUniqueDynamic(this, &UHUDPresenterComponent::HandleBossTargetExposed);
@@ -279,8 +279,8 @@ void UHUDPresenterComponent::HandleEnemyStateChanged(AEnemyBase* Enemy, EEnemySt
 void UHUDPresenterComponent::HandleBossTargetExposed(FName Target, bool bExposed, float Seconds)
 {
 	// The event carries no sender; there is one boss per fight, so take the bound boss that matches.
-	AGatebreaker* Boss = nullptr;
-	for (const TWeakObjectPtr<AGatebreaker>& Bound : BoundBosses)
+	ABossBase* Boss = nullptr;
+	for (const TWeakObjectPtr<ABossBase>& Bound : BoundBosses)
 	{
 		if (Bound.IsValid() && Bound->IsTargetExposed(Target) == bExposed) { Boss = Bound.Get(); break; }
 	}
@@ -291,17 +291,8 @@ void UHUDPresenterComponent::HandleBossTargetExposed(FName Target, bool bExposed
 		Window.Boss = Boss;
 		Window.Target = Target;
 		Window.Remaining = Seconds;
+		Window.bTimed = Seconds > 0.f;
 	}
-}
-
-USceneComponent* UHUDPresenterComponent::BoxFor(const AGatebreaker* Boss, FName Target) const
-{
-	if (!Boss) return nullptr;
-	if (Target == AGatebreaker::NodeLeftPart) return Boss->NodeLeft;
-	if (Target == AGatebreaker::NodeRightPart) return Boss->NodeRight;
-	if (Target == AGatebreaker::ChamberPart) return Boss->Chamber;
-	if (Target == AGatebreaker::CorePart) return Boss->Core;
-	return nullptr;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -449,13 +440,13 @@ void UHUDPresenterComponent::AdvanceHud(float DeltaTime)
 	for (int32 Index = 0; Index < BossSlots.Num(); ++Index)
 	{
 		FBossSlot& Slot = BossSlots[Index];
-		USceneComponent* Box = BossWindows.IsValidIndex(Index) ? BoxFor(BossWindows[Index].Boss.Get(), BossWindows[Index].Target) : nullptr;
+		USceneComponent* Box = BossWindows.IsValidIndex(Index) ? BossWindows[Index].Boss->GetTargetMesh(BossWindows[Index].Target) : nullptr;
 		Slot.bActive = Box != nullptr;
 		Slot.Label->SetVisibility(Slot.bActive);
 		if (!Slot.bActive) continue;
 		const FVector At = Box->GetComponentLocation() + FVector(0.f, 0.f, 90.f);
 		Slot.Label->SetWorldLocationAndRotation(At, (Head - At).Rotation());
-		Slot.Label->SetText(FText::FromString(FString::Printf(TEXT("[ OPEN %.1f ]"), BossWindows[Index].Remaining)));
+		Slot.Label->SetText(FText::FromString(BossWindows[Index].bTimed ? FString::Printf(TEXT("[ OPEN %.1f ]"), BossWindows[Index].Remaining) : FString(TEXT("[ OPEN ]"))));
 	}
 
 	// Secondary text gives way to any critical warning (bible section 11). A long drain is not one, or it would hide text for minutes.

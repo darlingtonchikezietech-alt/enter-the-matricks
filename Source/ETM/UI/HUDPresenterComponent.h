@@ -21,7 +21,7 @@
 #include "HUDPresenterComponent.generated.h"
 
 class AEnemyBase;
-class AGatebreaker;
+class ABossBase;
 class AMissionObjective;
 class AXRSeatedRigPawn;
 class UStaticMesh;
@@ -103,9 +103,10 @@ private:
 	};
 	struct FBossWindow
 	{
-		TWeakObjectPtr<AGatebreaker> Boss;
+		TWeakObjectPtr<ABossBase> Boss;
 		FName Target;
 		float Remaining = 0.f;
+		bool bTimed = false; // a window without a time limit shows no countdown
 	};
 	struct FGunStatus
 	{
@@ -124,7 +125,6 @@ private:
 	UTextRenderComponent* MakeText(const TCHAR* Name, USceneComponent* Parent, const FVector& Location, float Size, bool bWorldSpace);
 	UStaticMeshComponent* MakeBar(const TCHAR* Name, USceneComponent* Parent, const FVector& Location, const FVector& Size, bool bWorldSpace = false);
 	void SetBarFill(UStaticMeshComponent* Bar, const FVector& FullSize, float Fill) const;
-	USceneComponent* BoxFor(const AGatebreaker* Boss, FName Target) const;
 	void UpdateGunStatus(bool bLeft, float DeltaTime);
 
 	UFUNCTION() void HandleLeftHeat(float HeatNormalized, bool bOverheated);
@@ -150,7 +150,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Owned;
 
 	TSet<TWeakObjectPtr<AEnemyBase>> BoundEnemies;
-	TSet<TWeakObjectPtr<AGatebreaker>> BoundBosses;
+	TSet<TWeakObjectPtr<ABossBase>> BoundBosses;
 	TArray<FActiveWarning> Warnings;
 	TArray<FWarningSlot> WarningSlots;
 	TArray<FBossWindow> BossWindows;
