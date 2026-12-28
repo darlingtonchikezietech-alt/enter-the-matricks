@@ -162,6 +162,7 @@ void AEncounterDirector::BeginPhase(int32 Index, bool bFromRetry)
 {
 	PhaseIndex = Index;
 	PhaseElapsed = 0.f;
+	SpawnClock = 0.f;
 	bDialoguePending = false;
 	bPhaseCompletedExternally = false;
 
@@ -233,8 +234,10 @@ void AEncounterDirector::AdvanceDirector(float DeltaSeconds)
 	if (State != EEncounterState::Running) return;
 
 	PhaseElapsed += DeltaSeconds;
+	SpawnClock += DeltaSeconds;
 	MissionTime += DeltaSeconds;
 	PruneLive();
+	SkipQuiet();
 	TrySpawn();
 
 	if (ShouldTransition())
@@ -292,6 +295,19 @@ TArray<AEnemyBase*> AEncounterDirector::GetLiveEnemies() const
 	return Result;
 }
 
+void AEncounterDirector::SkipQuiet()
+{
+	const FEncounterPhase& Phase = Phases[PhaseIndex];
+	if (Phase.MaxQuietSeconds <= 0.f || GetLiveCount() > 0) return;
+	float Next = TNumericLimits<float>::Max();
+	for (int32 G = 0; G < Phase.Groups.Num(); ++G)
+	{
+		const FEncounterSpawnGroup& Group = Phase.Groups[G];
+		if (SpawnedPerGroup[G] < Group.Count) Next = FMath::Min(Next, Group.StartDelay + SpawnedPerGroup[G] * Group.Interval);
+	}
+	if (Next < TNumericLimits<float>::Max()) SpawnClock = FMath::Max(SpawnClock, Next - Phase.MaxQuietSeconds);
+}
+
 void AEncounterDirector::TrySpawn()
 {
 	UEnemyPoolSubsystem* Pool = GetWorld() ? GetWorld()->GetSubsystem<UEnemyPoolSubsystem>() : nullptr;
@@ -306,7 +322,7 @@ void AEncounterDirector::TrySpawn()
 		const FEncounterSpawnGroup& Group = Phase.Groups[G];
 		int32& Spawned = SpawnedPerGroup[G];
 		if (Spawned >= Group.Count) continue;
-		if (PhaseElapsed < Group.StartDelay + Spawned * Group.Interval) continue;
+		if (SpawnClock < Group.StartDelay + Spawned * Group.Interval) continue;
 
 		if (GetLiveCount() >= Cap)
 		{

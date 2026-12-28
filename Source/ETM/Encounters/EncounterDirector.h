@@ -114,6 +114,7 @@ protected:
 private:
 	void BeginPhase(int32 Index, bool bFromRetry);
 	void TrySpawn();
+	void SkipQuiet();
 	bool ShouldTransition() const;
 	void PruneLive();
 	AActor* ResolveRig() const;
@@ -130,6 +131,8 @@ private:
 	int32 PhaseIndex = INDEX_NONE;
 	int32 EncounterSeed = 0;
 	float PhaseElapsed = 0.f;
+	/** Phase time as the spawn groups see it: runs ahead of PhaseElapsed when a quiet room is cut short. */
+	float SpawnClock = 0.f;
 	float MissionTime = 0.f;
 	int32 HeldBackCount = 0;
 	bool bDialoguePending = false;

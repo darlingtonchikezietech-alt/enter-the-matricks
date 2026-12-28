@@ -56,9 +56,10 @@ bool FETMBreachScheduleTest::RunTest(const FString&)
 		{
 			Count.FindOrAdd(G.EnemyClass) += G.Count;
 			if (!P.bBossPhase) Waves += G.Count;
-			// Everything has arrived by the time the phase may end, so nobody waits on an empty room.
-			if (!P.bBossPhase) TestTrue(Name + TEXT(": spawns fit in 60% of the slot"), G.StartDelay + (G.Count - 1) * G.Interval < 0.6f * P.SlotSeconds);
 		}
+		// Owner headset test: no waiting in a cleared room, apart from the last beat.
+		if (P.Name != ETMLevel1::RailwayPhase) TestTrue(Name + TEXT(": moves on when cleared"), P.bNoMinimumTime);
+		if (P.Groups.Num() > 0 && !P.bBossPhase) TestEqual(Name + TEXT(": quiet at most"), P.MaxQuietSeconds, 1.f);
 		Length += P.SlotSeconds;
 		TestEqual(Name + TEXT(": slot"), P.SlotSeconds, Rows[i].Slot);
 		if (Rows[i].MaxActive > 0) TestEqual(Name + TEXT(": maximum active"), P.MaxActive, Rows[i].MaxActive);
@@ -168,6 +169,7 @@ bool FETMBreachPlayTest::RunTest(const FString&)
 
 	// Clear the waves as they come; the midpoint repairs the rig.
 	int32 Most = 0;
+	float Quiet = 0.f, LongestQuiet = 0.f;
 	float RigBefore = 0.f, RigAfter = 0.f;
 	const int32 Midpoint = 4, BossPhase = 6;
 	while (Director->GetMissionTime() < 600.f && Director->GetPhaseIndex() < BossPhase)
@@ -181,12 +183,16 @@ bool FETMBreachPlayTest::RunTest(const FString&)
 		Wrapper.TickTestWorld(Dt);
 		if (Phase < Midpoint && Director->GetPhaseIndex() == Midpoint) RigAfter = Rig->RigIntegrity->GetCurrent();
 		Most = FMath::Max(Most, Director->GetLiveCount());
+		Quiet = Director->GetLiveCount() == 0 ? Quiet + Dt : 0.f;
+		LongestQuiet = FMath::Max(LongestQuiet, Quiet);
 		// Each one lives long enough to meet others, but not to do harm.
 		for (AEnemyBase* Enemy : Director->GetLiveEnemies()) if (Enemy->GetTimeInState() > 4.f || Enemy->GetState() == EEnemyState::Attacking) Enemy->Kill();
 	}
 	TestEqual(TEXT("The waves lead to the boss"), Director->GetPhaseIndex(), BossPhase);
 	TestEqual(TEXT("P-05: 60 repaired at the midpoint"), RigAfter - RigBefore, 60.f);
 	TestTrue(FString::Printf(TEXT("Never more than 7 at once (%d)"), Most), Most <= 7);
+
+	TestTrue(FString::Printf(TEXT("Never more than about a second with nothing to shoot (%.1f s)"), LongestQuiet), LongestQuiet < 1.5f);
 
 	// The railway waits for him, however long he lives.
 	Step(30.f);

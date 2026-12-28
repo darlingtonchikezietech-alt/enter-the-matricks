@@ -283,7 +283,7 @@ bool FETMFlowSandboxTest::RunTest(const FString&)
 		TestEqual(TEXT("Encounter running"), Director->GetState(), EEncounterState::Running);
 		TestEqual(TEXT("Level 1 plays its schedule"), Director->Phases.Num(), ETMLevel1::MakeSchedule().Num());
 		Director->CompletePhase(); // the weapons check
-		for (float T = 0.f; T < 60.f && Director->GetLiveCount() == 0; T += Frame72) Wrapper.TickTestWorld(Frame72);
+		for (float T = 0.f; T < 8.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
 		TestTrue(TEXT("Enemies arrive"), Director->GetLiveCount() > 0);
 
 		// The encounter completes (as clearing both phases would): results appear in this world.

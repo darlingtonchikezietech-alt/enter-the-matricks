@@ -37,7 +37,7 @@ namespace ETMLevel1
 			G.Count = Count;
 			G.EntranceIndex = Entrance;
 			G.StartDelay = Delay;
-			G.Interval = 1.5f;
+			G.Interval = 1.f;
 			return G;
 		}
 
@@ -49,6 +49,9 @@ namespace ETMLevel1
 			P.MaxActive = MaxActive;
 			P.StartLine = Line;
 			P.Groups = MoveTemp(Groups);
+			// Owner headset test, 28 Dec 2026: waiting in a cleared room is dull. The slots are pacing targets, not holds.
+			P.bNoMinimumTime = true;
+			P.MaxQuietSeconds = 1.f;
 			return P;
 		}
 
@@ -61,8 +64,8 @@ namespace ETMLevel1
 
 	TArray<FEncounterPhase> MakeSchedule()
 	{
-		// Spawns fill about the first half of each slot: a cleared phase waits for 60% of it (P-13), and the owner
-		// asked for steady pressure rather than long gaps (T-0056). Drones come mostly from the right (bible layout)
+		// Groups follow each other quickly, and at once when the room is empty: the owner asked for steady pressure
+		// twice (T-0056, T-0026). The cap on active enemies protects slower players. Drones come mostly from the right (bible layout)
 		// with a few from the left, as the owner asked in the same test.
 		using S = AShardling; using D = ANeedleDrone; using B = ABulwark; using L = ALanceWalker; using P = ASiphon;
 
@@ -73,29 +76,29 @@ namespace ETMLevel1
 
 		// 00:45 Eight cutters in small groups. The start checkpoint moves here, so a retry skips the check.
 		FEncounterPhase Duct = Row(TEXT("Breach: duct"), 75.f, 4, TEXT(""), {
-			Group<S>(2, Left, 1.f), Group<S>(2, Left, 9.f), Group<S>(2, Centre, 18.f), Group<S>(2, Left, 27.f) });
+			Group<S>(2, Left, 1.f), Group<S>(2, Left, 5.f), Group<S>(2, Centre, 9.f), Group<S>(2, Left, 13.f) });
 		Checkpoint(Duct, TEXT("Start"));
 
 		// 02:00 Drones over the right conveyor, with cutters below: split aim.
 		FEncounterPhase Conveyor = Row(TEXT("Breach: conveyor"), 90.f, 6, TEXT("M_L1_Wave2"), {
-			Group<D>(2, Right, 1.f), Group<S>(3, Left, 7.f), Group<D>(2, Right, 15.f), Group<S>(2, Centre, 22.f),
-			Group<D>(2, Left, 30.f), Group<S>(3, Left, 37.f) });
+			Group<D>(2, Right, 1.f), Group<S>(3, Left, 4.f), Group<D>(2, Right, 8.f), Group<S>(2, Centre, 12.f),
+			Group<D>(2, Left, 16.f), Group<S>(3, Left, 20.f) });
 
 		// 03:30 Shield carriers through the central door, and the first drains.
 		FEncounterPhase Door = Row(TEXT("Breach: door"), 90.f, 7, TEXT("M_L1_Door"), {
-			Group<B>(1, Centre, 1.f), Group<S>(3, Left, 7.f), Group<P>(1, Centre, 15.f), Group<B>(1, Centre, 23.f),
-			Group<S>(3, Left, 31.f), Group<P>(1, Left, 37.f) });
+			Group<B>(1, Centre, 1.f), Group<S>(3, Left, 4.f), Group<P>(1, Centre, 9.f), Group<B>(1, Centre, 13.f),
+			Group<S>(3, Left, 17.f), Group<P>(1, Left, 21.f) });
 
 		// 05:00 Midpoint: repair, checkpoint, artillery.
 		FEncounterPhase Artillery = Row(TEXT("Breach: artillery"), 90.f, 7, TEXT("M_L1_Midpoint"), {
-			Group<L>(1, Centre, 2.f), Group<S>(2, Left, 6.f), Group<D>(2, Right, 13.f), Group<L>(1, Left, 20.f),
-			Group<S>(2, Left, 27.f), Group<L>(1, Centre, 33.f), Group<D>(2, Left, 38.f) });
+			Group<L>(1, Centre, 1.f), Group<S>(2, Left, 4.f), Group<D>(2, Right, 8.f), Group<L>(1, Left, 12.f),
+			Group<S>(2, Left, 16.f), Group<L>(1, Centre, 19.f), Group<D>(2, Left, 23.f) });
 		Checkpoint(Artillery, TEXT("Midpoint"));
 		Artillery.RigRepairOnStart = 60.f; // P-05
 
 		// 06:30 A short last wave before the door gives way.
 		FEncounterPhase Last = Row(TEXT("Breach: last wave"), 45.f, 6, TEXT("M_L1_LastWave"), {
-			Group<S>(3, Left, 1.f), Group<P>(1, Centre, 5.f), Group<S>(3, Centre, 11.f), Group<P>(1, Left, 17.f) });
+			Group<S>(3, Left, 1.f), Group<P>(1, Centre, 3.f), Group<S>(3, Centre, 6.f), Group<P>(1, Left, 10.f) });
 
 		// 07:15 The Gatebreaker. Its death ends the phase at once: the railway beat below carries the pause. At most
 		// three small adds at a time, from the duct, and one attack at a time besides the boss's own.
@@ -103,13 +106,14 @@ namespace ETMLevel1
 			Group<S>(2, Left, 12.f), Group<S>(2, Left, 32.f), Group<S>(2, Left, 52.f) });
 		Boss.bBossPhase = true;
 		Boss.bCompleteWhenCleared = false;
-		Boss.bNoMinimumTime = true;
+		Boss.MaxQuietSeconds = 0.f; // his adds keep their times: a pause from them is part of the fight
 		Boss.MaxConcurrentAttacks = 1;
 		Checkpoint(Boss, TEXT("Boss"));
 		Boss.bBossCheckpoint = true;
 
 		// 09:30 Nothing left to fight: the last of the power reaches the railway.
 		FEncounterPhase Railway = Row(RailwayPhase, 30.f, 0, TEXT("M_L1_Clear"), {});
+		Railway.bNoMinimumTime = false; // the one deliberate pause
 
 		return { Check, Duct, Conveyor, Door, Artillery, Last, Boss, Railway };
 	}
