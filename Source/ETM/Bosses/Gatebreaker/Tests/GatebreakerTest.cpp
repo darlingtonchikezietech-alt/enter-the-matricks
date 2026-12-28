@@ -88,6 +88,15 @@ namespace
 			}
 		}
 
+		bool CoreOpens(float MaxSeconds = 30.f) const { return RunUntil([this] { return Boss->IsTargetExposed(AGatebreaker::CorePart); }, MaxSeconds); }
+
+		/** Takes this much off the core, over as many openings as the limit makes it need (P-37). */
+		void WearCore(float Damage) const
+		{
+			const float Goal = FMath::Max(0.f, Boss->GetCoreHealth() - Damage);
+			while (Boss->GetCoreHealth() > Goal && CoreOpens()) Shoot(Boss->Core, Boss->GetCoreHealth() - Goal);
+		}
+
 		void Activate() const
 		{
 			Boss->Activate(Boss->GetActorTransform());
@@ -275,7 +284,8 @@ bool FETMGatebreakerEffectsTest::RunTest(const FString&)
 	TestTrue(TEXT("No impact and no damage"), Fx->GetImpactsShown() == Impacts && W.Rig->GetCurrent() == BeforeInterrupt);
 
 	// Artillery: the shell flies a high arc.
-	W.Shoot(W.Boss->Core, 4600.f);
+	W.WearCore(4600.f);
+	const int32 BeforeShell = Fx->GetImpactsShown();
 	TestTrue(TEXT("Artillery starts"), WaitFor(EGatebreakerAttack::Artillery));
 	W.Run(0.3f);
 	TestEqual(TEXT("Artillery is named"), Fx->GetWarningText(), FString(TEXT("! ARTILLERY !")));
@@ -284,7 +294,7 @@ bool FETMGatebreakerEffectsTest::RunTest(const FString&)
 	W.Run(0.35f);
 	TestTrue(TEXT("Shell climbs"), Fx->GetProjectileLocation().Z > LaunchZ + 50.0);
 	W.Run(0.7f);
-	TestEqual(TEXT("Shell lands"), Fx->GetImpactsShown(), Impacts + 1);
+	TestEqual(TEXT("Shell lands"), Fx->GetImpactsShown(), BeforeShell + 1);
 
 	// Death: blasts over a visible hull, then the last one takes it. A retry brings him back whole.
 	TestTrue(TEXT("Core opens"), W.RunUntil([&W] { return W.Boss->IsTargetExposed(AGatebreaker::CorePart); }, 20.f));
@@ -308,9 +318,9 @@ bool FETMGatebreakerCollapseTest::RunTest(const FString&)
 	W.Activate();
 	W.BreakNodes();
 
-	// Bring the core to 1950 (30%) inside one window.
+	// Bring the core to 1950 (30%). That takes two openings (P-37).
 	TestTrue(TEXT("Core opens"), W.RunUntil([&W] { return W.Boss->IsTargetExposed(AGatebreaker::CorePart); }, 20.f));
-	W.Shoot(W.Boss->Core, 4500.f);
+	W.WearCore(4500.f);
 	TestEqual(TEXT("Core at 2000: still phase 2"), W.Boss->GetBossPhase(), EGatebreakerPhase::Breach);
 	W.Shoot(W.Boss->Core, 50.f);
 	TestEqual(TEXT("Core at 1950 (30%): phase 3"), W.Boss->GetBossPhase(), EGatebreakerPhase::Collapse);
@@ -336,6 +346,29 @@ bool FETMGatebreakerCollapseTest::RunTest(const FString&)
 	TestEqual(TEXT("Phase Destroyed"), W.Boss->GetBossPhase(), EGatebreakerPhase::Destroyed);
 	W.Run(W.Boss->DeathDuration + 0.1f);
 	TestTrue(TEXT("Wreck is parked, not destroyed (retries can bring it back)"), IsValid(W.Boss) && !W.Boss->IsActive());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMGatebreakerCoreLimitTest, "ETM.Bosses.Gatebreaker.CoreNeedsTwoOpenings", ETMBossTestFlags)
+bool FETMGatebreakerCoreLimitTest::RunTest(const FString&)
+{
+	// P-37 (owner, 28 Dec 2026): each opening costs the core at most half its health, whatever hits it.
+	FTestWorld W;
+	W.Rig->MaxIntegrity = 10000.f;
+	W.Rig->ResetToMax();
+	W.Activate();
+	W.BreakNodes();
+	TestTrue(TEXT("Core opens"), W.CoreOpens());
+	TestEqual(TEXT("Ordinary hits are untouched"), W.Shoot(W.Boss->Core, 600.f), 600.f);
+	W.Shoot(W.Boss->Core, 100000.f);
+	TestEqual(TEXT("Half is left"), W.Boss->GetCoreHealth(), 3250.f);
+	TestTrue(TEXT("It shuts at once, and he fights on"), !W.Boss->IsTargetExposed(AGatebreaker::CorePart) && W.Boss->IsThreat());
+	TestEqual(TEXT("More fire deflects"), W.Shoot(W.Boss->Core, 600.f), 0.f);
+	W.Run(0.1f);
+	TestEqual(TEXT("The opening is over"), W.Boss->GetCoreOpenRemaining(), 0.f);
+	TestTrue(TEXT("It opens again"), W.CoreOpens() && W.Boss->GetCoreExposureCount() == 2);
+	W.Shoot(W.Boss->Core, 100000.f);
+	TestEqual(TEXT("The second opening can finish him"), W.Boss->GetState(), EEnemyState::Dying);
 	return true;
 }
 
@@ -403,7 +436,7 @@ bool FETMGatebreakerNoSoftlockTest::RunTest(const FString&)
 
 	// The same in phase 3.
 	TestTrue(TEXT("Core opens"), W.RunUntil([&W] { return W.Boss->IsTargetExposed(AGatebreaker::CorePart); }, 20.f));
-	W.Shoot(W.Boss->Core, 4600.f); // to 1900, below 30% (1950)
+	W.WearCore(4600.f); // to 1900, below 30% (1950)
 	TestEqual(TEXT("Phase 3"), W.Boss->GetBossPhase(), EGatebreakerPhase::Collapse);
 	const int32 BeforeCollapse = W.Boss->GetCoreExposureCount();
 	W.Run(120.f);
@@ -458,7 +491,7 @@ bool FETMGatebreakerDirectorTest::RunTest(const FString&)
 	W.Run(W.Boss->SpawnDuration + 0.1f);
 	W.BreakNodes();
 	TestTrue(TEXT("Core opens"), W.RunUntil([&W] { return W.Boss->IsTargetExposed(AGatebreaker::CorePart); }, 20.f));
-	W.Shoot(W.Boss->Core, 6500.f);
+	W.WearCore(6500.f);
 	for (float T = 0.f; T < 7.f; T += Frame72) Director->AdvanceDirector(Frame72);
 	TestEqual(TEXT("Boss death completes the director's boss phase"), Director->GetPhaseIndex(), 1);
 	return true;

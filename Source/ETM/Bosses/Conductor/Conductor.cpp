@@ -11,7 +11,6 @@
 const FName AConductor::NodeAPart(TEXT("NodeA"));
 const FName AConductor::NodeBPart(TEXT("NodeB"));
 const FName AConductor::EmitterPart(TEXT("Emitter"));
-const FName AConductor::CorePart(TEXT("Core"));
 
 namespace
 {

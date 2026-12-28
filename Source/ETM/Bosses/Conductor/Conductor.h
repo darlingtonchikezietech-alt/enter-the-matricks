@@ -60,7 +60,6 @@ public:
 	static const FName NodeAPart;
 	static const FName NodeBPart;
 	static const FName EmitterPart;
-	static const FName CorePart;
 	static constexpr int32 PairCount = 3;
 
 	// ---- Bible values ----
@@ -106,6 +105,8 @@ protected:
 	virtual UStaticMeshComponent* GetTargetShutter(FName TargetName) const override;
 	virtual void HandleStateChanged(EEnemyState NewState, EEnemyState OldState) override;
 	virtual void HandlePartBroken(const FEnemyPart& Part) override;
+	// The next step ends the opening as if its time had run out.
+	virtual void HandleCoreSpent() override { CoreOpenRemaining = KINDA_SMALL_NUMBER; }
 	virtual void ResolveAttack(AActor* AttackTarget, float Damage) override;
 
 private:

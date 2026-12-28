@@ -62,7 +62,6 @@ public:
 	static const FName NodeLeftPart;
 	static const FName NodeRightPart;
 	static const FName ChamberPart;
-	static const FName CorePart;
 
 	// ---- Bible values ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Gatebreaker") float FurnaceDamage = 45.f;
@@ -109,6 +108,8 @@ protected:
 	virtual UStaticMeshComponent* GetTargetShutter(FName TargetName) const override;
 	virtual void HandleStateChanged(EEnemyState NewState, EEnemyState OldState) override;
 	virtual void HandlePartBroken(const FEnemyPart& Part) override;
+	// The next step ends the opening as if its time had run out.
+	virtual void HandleCoreSpent() override { CoreOpenRemaining = KINDA_SMALL_NUMBER; }
 	virtual void ResolveAttack(AActor* AttackTarget, float Damage) override;
 
 private:

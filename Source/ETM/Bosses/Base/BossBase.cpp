@@ -4,6 +4,8 @@
 #include "Engine/DamageEvents.h"
 #include "Kismet/GameplayStatics.h"
 
+const FName ABossBase::CorePart(TEXT("Core"));
+
 ABossBase::ABossBase()
 {
 	MaxHealth = 100000.f;       // unused: the hull is immune and a boss dies when its core breaks
@@ -92,6 +94,11 @@ void ABossBase::SetExposed(FName TargetName, bool bExposedNow, float Seconds)
 	if (bExposedNow && IsPartBroken(TargetName)) return;
 	const bool bWas = Exposed.Contains(TargetName);
 	if (bExposedNow) Exposed.Add(TargetName); else Exposed.Remove(TargetName);
+	if (bExposedNow && TargetName == CorePart)
+	{
+		const FEnemyPart* Core = Parts.FindByPredicate([](const FEnemyPart& Part) { return Part.PartName == CorePart; });
+		CoreBudget = Core ? Core->MaxHealth * MaxCoreLossPerOpening : 0.f;
+	}
 
 	if (UStaticMeshComponent* Mesh = GetTargetMesh(TargetName))
 	{
@@ -135,7 +142,18 @@ float ABossBase::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	{
 		if (HitComponent && HitComponent->ComponentHasTag(TargetName)) bOnExposedTarget = true;
 	}
-	if (bOnExposedTarget) return Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	if (bOnExposedTarget)
+	{
+		if (!HitComponent->ComponentHasTag(CorePart)) return Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+		const float Applied = Super::TakeDamage(FMath::Min(DamageAmount, CoreBudget), DamageEvent, EventInstigator, DamageCauser);
+		CoreBudget -= Applied;
+		if (CoreBudget <= KINDA_SMALL_NUMBER && IsTargetExposed(CorePart))
+		{
+			SetExposed(CorePart, false);
+			HandleCoreSpent();
+		}
+		return Applied;
+	}
 	if (IsActive())
 	{
 		++DeflectedCount;
