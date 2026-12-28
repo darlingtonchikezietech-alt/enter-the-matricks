@@ -13,7 +13,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "Source/ETM/Dialogue/DialogueModel.cpp"
-WATCHER = ROOT / "Source/ETM/Dialogue/DialogueSubsystem.cpp"
 RATE = 22050
 LOUDNESS = -14.0  # dB, average over the line
 CEILING = 0.92
@@ -94,8 +93,8 @@ def level(samples):
 def main():
     rows = lines()
     names = [r[0] for r in rows]
-    watcher = WATCHER.read_text(encoding="utf-8")
-    unused = [n for n in names if f'"{n}"' not in watcher]
+    game = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "Source/ETM").rglob("*.cpp") if p != SOURCE and "Tests" not in p.parts)
+    unused = [n for n in names if f'"{n}"' not in game]
     assert len(set(names)) == len(names) and 35 <= len(names) <= 45, f"{len(names)} lines; the bible asks for 35 to 45"
     assert not unused, f"nothing in the game says: {unused}"
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "Saved/Voice"

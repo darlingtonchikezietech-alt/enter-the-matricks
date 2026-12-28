@@ -12,6 +12,7 @@
 #include "Core/Game/ETMSandboxGameMode.h"
 #include "Combat/DefenseComponent.h"
 #include "Encounters/EncounterDirector.h"
+#include "Encounters/Level1Breach.h"
 #include "Enemies/Archetypes/NeedleDrone.h"
 #include "Objectives/MissionObjective.h"
 #include "Objectives/MissionStateSubsystem.h"
@@ -280,7 +281,8 @@ bool FETMFlowSandboxTest::RunTest(const FString&)
 		if (!Director) return false;
 		Director->RigActor = Rig;
 		TestEqual(TEXT("Encounter running"), Director->GetState(), EEncounterState::Running);
-		TestEqual(TEXT("Stand-in Level 1 has two waves and the boss"), Director->Phases.Num(), 3);
+		TestEqual(TEXT("Level 1 plays its schedule"), Director->Phases.Num(), ETMLevel1::MakeSchedule().Num());
+		Director->CompletePhase(); // the weapons check
 		for (float T = 0.f; T < 8.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
 		TestTrue(TEXT("Enemies arrive"), Director->GetLiveCount() > 0);
 
@@ -332,7 +334,7 @@ bool FETMFlowSandboxTest::RunTest(const FString&)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMFlowLevelPhasesTest, "ETM.Core.Flow.StandInLevelsComplete", ETMFlowTestFlags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMFlowLevelPhasesTest, "ETM.Core.Flow.LevelSchedulesComplete", ETMFlowTestFlags)
 bool FETMFlowLevelPhasesTest::RunTest(const FString&)
 {
 	for (int32 Level = 0; Level < ETMFlow::LevelCount; ++Level)
@@ -344,7 +346,8 @@ bool FETMFlowLevelPhasesTest::RunTest(const FString&)
 		float LongestGap = 0.f;
 		for (const FEncounterPhase& P : Phases)
 		{
-			TestTrue(FString::Printf(TEXT("L%d %s ends when cleared, or with its boss"), Level + 1, *P.Name.ToString()), P.bCompleteWhenCleared != P.bBossPhase);
+			TestTrue(FString::Printf(TEXT("L%d %s ends when cleared, with its boss, or with the weapons check"), Level + 1, *P.Name.ToString()),
+				P.bCompleteWhenCleared != (P.bBossPhase || P.Name == ETMLevel1::CheckPhase));
 			for (const FEncounterSpawnGroup& G : P.Groups)
 			{
 				Enemies += G.Count;
@@ -354,8 +357,8 @@ bool FETMFlowLevelPhasesTest::RunTest(const FString&)
 				TestTrue(TEXT("Group uses one of the three lanes"), G.EntranceIndex >= 0 && G.EntranceIndex < 3);
 			}
 		}
-		TestTrue(FString::Printf(TEXT("L%d is finite and short (%d enemies)"), Level + 1, Enemies), Enemies > 0 && Enemies <= 40);
-		TestEqual(FString::Printf(TEXT("L%d ends with a boss only in Level 1"), Level + 1), Phases.Last().bBossPhase, Level == 0);
+		TestTrue(FString::Printf(TEXT("L%d is finite (%d enemies)"), Level + 1, Enemies), Enemies > 0 && Enemies <= 60);
+		TestEqual(FString::Printf(TEXT("L%d has a boss only in Level 1"), Level + 1), Phases.ContainsByPredicate([](const FEncounterPhase& P) { return P.bBossPhase; }), Level == 0);
 		TestTrue(TEXT("First phase records a start checkpoint for retries"), Phases[0].bCheckpointOnStart);
 		// Owner headset test (T-0056): steady pressure, and drones from more than one side.
 		TestTrue(FString::Printf(TEXT("L%d spawn gaps at most 2.5 s (longest %.1f)"), Level + 1, LongestGap), LongestGap <= 2.5f);

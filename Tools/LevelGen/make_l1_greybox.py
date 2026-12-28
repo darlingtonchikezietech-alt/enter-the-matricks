@@ -133,7 +133,8 @@ def build():
         block("DroneShaft_Pillar" + side, "Greybox/Right", along(yaw, shaft_d, lat, 550), (60, 60, 1100), yaw)
     block("DroneShaft_Beam", "Greybox/Right", along(yaw, shaft_d, 0, 1080), (60, 580, 40), yaw)
     for i in range(10):
-        block("EvacLight_%02d" % i, "Greybox/Right", unreal.Vector(300 + i * 230, SIDE_WALL_Y - 40, 300), (30, 30, 30))
+        lamp = block("EvacLight_%02d" % i, "Greybox/Right", unreal.Vector(300 + i * 230, SIDE_WALL_Y - 40, 300), (30, 30, 30))
+        lamp.tags = ["ETM.EvacLight"]  # ALevel1Breach lights them as the railway gets its power
 
     # --- Gameplay: rig start, entrances, encounter director, light ------------------------------------------
     start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, 0, RIG_BASE), unreal.Rotator(0, 0, 0))
@@ -158,7 +159,7 @@ def build():
     director.set_folder_path("Gameplay")
     director.set_editor_property("entrances", entrances)
     director.set_editor_property("entrance_scatter", 120.0)
-    # Phases stay empty: the game mode plays the stand-in waves until the Level 1 schedule lands (T-0026).
+    # Phases stay empty: the schedule is in code (Source/ETM/Encounters/Level1Breach.cpp, T-0026).
 
     sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 1500), unreal.Rotator(0, -50, 20))  # from behind the rig: faces toward the player are lit
     sun.set_actor_label("ChamberLight")

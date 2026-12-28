@@ -44,6 +44,12 @@ struct FEncounterPhase
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase") bool bCompleteWhenCleared = true;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase") TArray<FEncounterSpawnGroup> Groups;
+	/** Moves on as soon as it is finished, without waiting for 60% of the slot (P-13). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase") bool bNoMinimumTime = false;
+	/** With nobody left to shoot, the next enemies of the phase come after at most this long, however early that is. 0 keeps the authored times. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase", meta = (ClampMin = "0")) float MaxQuietSeconds = 0.f;
+	/** Dialogue line said when the phase first starts (ETMDialogue id). Empty for none. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase") FName StartLine;
 
 	/** Attack-token limit while this phase runs (bible section 14: at most 2). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase", meta = (ClampMin = "0")) int32 MaxConcurrentAttacks = 2;

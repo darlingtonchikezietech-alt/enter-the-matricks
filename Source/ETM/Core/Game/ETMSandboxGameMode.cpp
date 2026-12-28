@@ -1,10 +1,10 @@
 #include "Core/Game/ETMSandboxGameMode.h"
 #include "Bosses/Gatebreaker/Gatebreaker.h"
-#include "Bosses/Gatebreaker/GatebreakerEffectsComponent.h"
 #include "Core/Flow/CampaignFlow.h"
 #include "Core/Flow/CampaignFlowSubsystem.h"
 #include "Core/Flow/ETMMenuPanel.h"
 #include "Encounters/EncounterDirector.h"
+#include "Encounters/Level1Breach.h"
 #include "Enemies/Archetypes/NeedleDrone.h"
 #include "Enemies/Archetypes/Shardling.h"
 #include "Enemies/Archetypes/Siphon.h"
@@ -275,7 +275,7 @@ void AETMSandboxGameMode::SetupArena()
 		ShowPanel(EETMFlowStage::Title);
 		return;
 	}
-	// The map's own schedule, or the stand-in waves until it has one (T-0026, T-0029).
+	// The map's own schedule if it has one, or the level's schedule from code.
 	const int32 LevelIndex = Flow ? Flow->GetLevelIndex() : 0;
 	StartEncounter(Director->Phases.Num() > 0 ? Director->Phases : MakeLevelPhases(LevelIndex));
 	if (Stage == EETMFlowStage::Level && Flow)
@@ -342,6 +342,11 @@ void AETMSandboxGameMode::StartEncounter(const TArray<FEncounterPhase>& Phases)
 		Mission->OnMissionFailed.AddUniqueDynamic(this, &AETMSandboxGameMode::HandleMissionFailed);
 	}
 	PlaceBoss(); // before the start, so it hears its phase begin
+	if (Phases.ContainsByPredicate([](const FEncounterPhase& P) { return P.Name == ETMLevel1::CheckPhase; }))
+	{
+		Level1 = GetWorld()->SpawnActor<ALevel1Breach>(RigMount.GetLocation(), RigMount.Rotator());
+		if (Level1) Level1->Setup(Director, Cast<AXRSeatedRigPawn>(FindRigPawn()));
+	}
 	if (!Director->StartEncounter(EncounterSeed))
 	{
 		UE_LOG(LogETM, Error, TEXT("Sandbox encounter did not start."));
@@ -372,37 +377,13 @@ void AETMSandboxGameMode::PlaceBoss()
 
 TArray<FEncounterPhase> AETMSandboxGameMode::MakeLevelPhases(int32 LevelIndex)
 {
-	// Stand-ins until the real arenas and their storyboards (T-0020, T-0027), using the archetypes each level
+	// Level 1 has its full schedule (T-0026). Level 2 plays a stand-in until T-0029, using the archetypes it
 	// introduces first. Entrances: 0 left duct/trench, 1 centre, 2 right conveyor/balcony.
 	// Owner headset test (T-0056): spawns were too slow, so gaps are 1.5-2.5 s and slots short (the P-13 60%
 	// rule holds a cleared phase until 60% of its slot); drones come from the left as well as the right. The
 	// real arenas keep the bible's layout (flyers on the right) unless the owner changes it.
-	if (LevelIndex == 0)
-	{
-		// The Gatebreaker ends the level (bible section 9; owner headset request, T-0074). Its death ends the
-		// phase, so the slot is short: the P-13 60% rule must not hold the results back. Six small adds come from
-		// the duct, at most three at a time and clear of the boss; one attack at a time besides the boss's own.
-		// A failure here retries the boss, not the whole level.
-		FEncounterPhase Boss = Phase(*GetDefault<AGatebreaker>()->BossPhaseName.ToString(), 10.f, 3, {
-			Group(AShardling::StaticClass(), 2, 0, 2.5f, 12.f),
-			Group(AShardling::StaticClass(), 2, 0, 2.5f, 32.f),
-			Group(AShardling::StaticClass(), 2, 0, 2.5f, 52.f) }, false);
-		Boss.bBossPhase = true;
-		Boss.bCompleteWhenCleared = false;
-		Boss.MaxConcurrentAttacks = 1;
-		Boss.bCheckpointOnStart = true;
-		Boss.CheckpointName = TEXT("Boss");
-		Boss.bBossCheckpoint = true;
-		return {
-			Phase(TEXT("Breach: duct"), 25.f, 5, { Group(AShardling::StaticClass(), 9, 0, 1.5f, 1.f) }, true),
-			Phase(TEXT("Breach: conveyor"), 30.f, 7, {
-				Group(ANeedleDrone::StaticClass(), 5, 2, 2.f, 1.f),
-				Group(ANeedleDrone::StaticClass(), 3, 0, 2.5f, 3.f),
-				Group(AShardling::StaticClass(), 6, 1, 1.8f, 2.f) }, false),
-			Boss,
-		};
-	}
-	return {
+	if (LevelIndex == 0) return ETMLevel1::MakeSchedule();
+	TArray<FEncounterPhase> Phases = {
 		Phase(TEXT("Signal: trench"), 25.f, 6, {
 			Group(AShardling::StaticClass(), 7, 0, 1.5f, 1.f),
 			Group(ASiphon::StaticClass(), 2, 1, 2.5f, 2.f) }, true),
@@ -411,6 +392,8 @@ TArray<FEncounterPhase> AETMSandboxGameMode::MakeLevelPhases(int32 LevelIndex)
 			Group(ANeedleDrone::StaticClass(), 4, 0, 2.2f, 2.f),
 			Group(AShardling::StaticClass(), 6, 1, 1.8f, 2.f) }, false),
 	};
+	Phases[1].StartLine = TEXT("M_L2_Wave2");
+	return Phases;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -510,24 +493,13 @@ void AETMSandboxGameMode::HandleStageChanged(EETMFlowStage NewStage, int32 Level
 	// Stages shown in place, in the world that just finished a level.
 	if (NewStage == EETMFlowStage::LevelResults || NewStage == EETMFlowStage::Ending || NewStage == EETMFlowStage::CampaignResults)
 	{
-		// A boss that just fell explodes first: the panel stands right in front of the player and would hide it.
-		if (NewStage == EETMFlowStage::LevelResults && Boss && Boss->GetState() == EEnemyState::Dying)
-		{
-			GetWorldTimerManager().SetTimer(PanelTimer, this, &AETMSandboxGameMode::ShowDelayedPanel, Boss->Effects->GetDeathShowSeconds(), false);
-			return;
-		}
 		ShowPanel(NewStage);
 	}
 }
 
-void AETMSandboxGameMode::ShowDelayedPanel()
-{
-	if (Flow && Flow->GetStage() == EETMFlowStage::LevelResults) ShowPanel(EETMFlowStage::LevelResults);
-}
-
 void AETMSandboxGameMode::HandleEncounterComplete()
 {
-	// Adds left standing when the boss falls go with it, so nothing attacks behind the results panel.
+	// Nothing may attack behind the results panel.
 	if (Director)
 	{
 		for (AEnemyBase* Enemy : Director->GetLiveEnemies()) Enemy->Kill();
