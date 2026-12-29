@@ -1,4 +1,5 @@
 #include "Weapons/Feedback/MissileFeedbackComponent.h"
+#include "Settings/PlayOptions.h"
 #include "Weapons/ETMMissile.h"
 #include "Weapons/MissileLockComponent.h"
 #include "Weapons/MissilePodComponent.h"
@@ -111,6 +112,7 @@ void UMissileFeedbackComponent::HandleLaunched(AETMMissile* Missile)
 	if (Flash)
 	{
 		Flash->SetWorldLocation(At);
+		Flash->SetWorldScale3D(FVector(LaunchFlashCm / 100.f * (UETMPlayOptions::Get(this).bReducedFlash ? 0.5f : 1.f)));
 		Flash->SetVisibility(true);
 	}
 	PlayHaptic(LaunchHapticAmplitude, LaunchHapticSeconds);
@@ -138,7 +140,12 @@ void UMissileFeedbackComponent::HandleLockChanged(AEnemyBase* LockedTarget)
 
 void UMissileFeedbackComponent::PlaySound(USoundBase* Sound, const FVector& Location, float Volume, float Pitch) const
 {
-	if (Sound && GetWorld() && GetWorld()->bAllowAudioPlayback) UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, Volume, Pitch);
+	UETMPlayOptions::PlaySoundAt(this, Sound, Location, Volume, Pitch);
+}
+
+bool UMissileFeedbackComponent::IsInLeftHand() const
+{
+	return bLeftHand != UETMPlayOptions::Get(this).bSwapHands;
 }
 
 void UMissileFeedbackComponent::PlayHaptic(float Amplitude, float Duration)
@@ -146,14 +153,14 @@ void UMissileFeedbackComponent::PlayHaptic(float Amplitude, float Duration)
 	LastHaptic.Amplitude = FMath::Clamp(Amplitude * HapticStrength, 0.f, 1.f);
 	LastHaptic.Frequency = 0.6f;
 	LastHaptic.Duration = Duration;
-	LastHaptic.bLeftHand = bLeftHand;
+	LastHaptic.bLeftHand = IsInLeftHand();
 	if (LastHaptic.Amplitude <= 0.f) return; // haptics off
 
 	HapticRemaining = FMath::Max(HapticRemaining, Duration);
 	const APawn* Pawn = Cast<APawn>(GetOwner());
 	if (APlayerController* Controller = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr)
 	{
-		Controller->SetHapticsByValue(LastHaptic.Frequency, LastHaptic.Amplitude, bLeftHand ? EControllerHand::Left : EControllerHand::Right);
+		Controller->SetHapticsByValue(LastHaptic.Frequency, LastHaptic.Amplitude, IsInLeftHand() ? EControllerHand::Left : EControllerHand::Right);
 	}
 }
 
@@ -163,7 +170,7 @@ void UMissileFeedbackComponent::StopHaptic()
 	const APawn* Pawn = Cast<APawn>(GetOwner());
 	if (APlayerController* Controller = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr)
 	{
-		Controller->SetHapticsByValue(0.f, 0.f, bLeftHand ? EControllerHand::Left : EControllerHand::Right);
+		Controller->SetHapticsByValue(0.f, 0.f, IsInLeftHand() ? EControllerHand::Left : EControllerHand::Right);
 	}
 }
 

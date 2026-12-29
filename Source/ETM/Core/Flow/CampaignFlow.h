@@ -14,6 +14,7 @@
 #include "UObject/Object.h"
 #include "Core/Flow/CampaignFlowTypes.h"
 #include "Objectives/MissionTypes.h"
+#include "Save/SaveTypes.h"
 #include "Weapons/CannonComponent.h"
 #include "CampaignFlow.generated.h"
 
@@ -31,6 +32,13 @@ class ETM_API UETMCampaignFlow : public UObject
 public:
 	// --- Player choices (menu buttons). Each returns false when it does not apply to the current stage. ---
 	UFUNCTION(BlueprintCallable, Category = "ETM|Flow") bool StartCampaign();
+	/** From the title: back to the last saved checkpoint, in whichever level it is (T-0083). */
+	UFUNCTION(BlueprintCallable, Category = "ETM|Flow") bool ResumeCampaign();
+	UFUNCTION(BlueprintPure, Category = "ETM|Flow") bool CanResumeCampaign() const { return GetSavedLevel() != INDEX_NONE; }
+	/** The campaign level the saved checkpoint is in, or INDEX_NONE without one. */
+	UFUNCTION(BlueprintPure, Category = "ETM|Flow") int32 GetSavedLevel() const;
+	/** The checkpoint the level being built must start from, if the campaign is being continued. */
+	const FMissionCheckpoint* GetResumePoint() const { return Resume.IsSet() && Resume->Checkpoint.PhaseIndex > 0 ? &Resume->Checkpoint : nullptr; }
 	UFUNCTION(BlueprintCallable, Category = "ETM|Flow") bool StartPractice();
 	/** From the Level 1 results: relocate to Level 2. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Flow") bool Continue();
@@ -84,15 +92,25 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Flow") FOnFlowStageChanged OnStageChanged;
 
+	/** The difficulty levels are built and scored for: the override, the saved setting, or Standard. */
+	EETMDifficulty GetDifficulty() const;
+	/** Set while something else than the player's settings decides (the soak pilot). */
+	TOptional<EETMDifficulty> DifficultyOverride;
+
 private:
 	void SetStage(EETMFlowStage NewStage);
 	void BeginTransition(EETMFlowStage Target, int32 TargetLevel);
 	FString MapFor(EETMFlowStage Target, int32 TargetLevel) const;
 	void StopTracking();
+	void DescribeRunTo(UETMSaveStore* To);
 
 	UFUNCTION() void HandleShot(const FCannonShot& Shot);
 	UFUNCTION() void HandleBraceAbsorbed(float Absorbed, float Passed);
+	/** Difficulty can change mid-level: the run then counts as the easiest one it was played on. */
+	UFUNCTION() void HandleSettingsChanged(const FETMSettings& Settings);
 	UFUNCTION() void HandleRetry(const FMissionCheckpoint& Checkpoint);
+	/** Remembers what the run had earned, so a retry cannot earn the same points twice. */
+	UFUNCTION() void HandleCheckpoint(const FMissionCheckpoint& Checkpoint);
 
 	enum class EFade : uint8 { None, Out, Loading, In };
 
@@ -106,9 +124,13 @@ private:
 
 	UPROPERTY(Transient) TArray<FETMMissionResult> Results;
 	UPROPERTY(Transient) FETMMissionResult Run;
+	int32 WeakPointHitsAtCheckpoint = 0;
+	float DamagePreventedAtCheckpoint = 0.f;
 	UPROPERTY(Transient) TWeakObjectPtr<UWorld> RunWorld;
 	UPROPERTY(Transient) TWeakObjectPtr<AXRSeatedRigPawn> RunRig;
 	UPROPERTY(Transient) TWeakObjectPtr<UMissionStateSubsystem> RunMission;
 	double RunStartTime = 0.0;
 	bool bTracking = false;
+	/** Set from ResumeCampaign until its level begins. */
+	TOptional<FETMSavedCheckpoint> Resume;
 };

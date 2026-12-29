@@ -53,6 +53,8 @@ public:
 	 * While the world is paused nothing reaches the pawn: the buttons drive the pause panel instead (T-0059).
 	 */
 	void ProcessRawInput(const ETMInput::FRawInput& Raw, float DeltaTime);
+	/** The pause panel shows the settings, so the buttons move through them. */
+	void SetPauseSettingsOpen(bool bOpen) { Router.bPauseSettingsOpen = bOpen; }
 	/** Stands in for the controllers every frame until unset. For the soak pilot (T-0024). */
 	void SetInputOverride(const TOptional<ETMInput::FRawInput>& Raw) { InputOverride = Raw; }
 
@@ -61,7 +63,7 @@ public:
 	/** B or Y: contextual objective interaction. */
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Input") FOnRigConfirmInteraction OnConfirmInteraction;
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Input") FOnRigControlSchemeChanged OnControlSchemeChanged;
-	/** A pause-panel choice while paused: trigger resumes, A/X recenters, B/Y Forward re-anchors, stick click main menu (T-0059, T-0075). */
+	/** A pause-panel choice while paused: trigger resumes, A/X recenters, B/Y Forward re-anchors, right stick click main menu, left stick click settings (T-0059, T-0075, T-0082). */
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Input") FOnRigPauseMenuAction OnPauseMenuAction;
 
 protected:

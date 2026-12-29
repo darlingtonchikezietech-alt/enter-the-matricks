@@ -19,7 +19,7 @@ enum class EETMDifficulty : uint8
 	Veteran,
 };
 
-/** Bible section 11 options. The settings task (T-0037) gives them UI and behaviour; this is what is stored. */
+/** Bible section 11 options. Changed in Settings/SettingsMenu.h, read by the game through Settings/PlayOptions.h (T-0082). */
 USTRUCT(BlueprintType)
 struct FETMSettings
 {
@@ -40,6 +40,8 @@ struct FETMSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings") bool bToggleVent = false;
 	/** Swap which hand drives which cannon, where the runtime allows (bible section 11). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings") bool bSwapHands = false;
+	/** Raises (+) or lowers (-) the player in the seat, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ClampMin = "-25", ClampMax = "25")) float SeatHeightCm = 0.f;
 
 	/** Pulls every value back into its valid range (a hand-edited or damaged save cannot break the game). */
 	void Sanitize()
@@ -50,22 +52,9 @@ struct FETMSettings
 		MusicVolume = FMath::Clamp(MusicVolume, 0.f, 1.f);
 		SubtitleScale = FMath::Clamp(SubtitleScale, 0.5f, 2.f);
 		AimSmoothing = FMath::Clamp(AimSmoothing, 0.f, 1.f);
+		SeatHeightCm = FMath::Clamp(SeatHeightCm, -25.f, 25.f);
 		if (static_cast<uint8>(Difficulty) > static_cast<uint8>(EETMDifficulty::Veteran)) Difficulty = EETMDifficulty::Standard;
 	}
-};
-
-/** A checkpoint plus what is needed to come back to it after the app closes. */
-USTRUCT(BlueprintType)
-struct FETMSavedCheckpoint
-{
-	GENERATED_BODY()
-
-	/** The map to load before resuming (the campaign flow, T-0031, loads it). */
-	UPROPERTY(BlueprintReadOnly, Category = "Save") FString MapName;
-	UPROPERTY(BlueprintReadOnly, Category = "Save") FMissionCheckpoint Checkpoint;
-	/** Difficulty when the checkpoint was taken (bible section 6: checkpoints store difficulty). */
-	UPROPERTY(BlueprintReadOnly, Category = "Save") EETMDifficulty Difficulty = EETMDifficulty::Standard;
-	UPROPERTY(BlueprintReadOnly, Category = "Save") FDateTime SavedAt;
 };
 
 /** One finished (or failed) run of a level, for results and replay scoring (bible section 6, P-30). */
@@ -89,6 +78,24 @@ struct FETMMissionResult
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Result") FDateTime When;
 
 	float GetAccuracy() const { return ShotsFired > 0 ? static_cast<float>(ShotsHit) / ShotsFired : 0.f; }
+};
+
+/** A checkpoint plus what is needed to come back to it after the app closes. */
+USTRUCT(BlueprintType)
+struct FETMSavedCheckpoint
+{
+	GENERATED_BODY()
+
+	/** The map to load before resuming (the campaign flow, T-0031, loads it). */
+	UPROPERTY(BlueprintReadOnly, Category = "Save") FString MapName;
+	UPROPERTY(BlueprintReadOnly, Category = "Save") FMissionCheckpoint Checkpoint;
+	/** Difficulty when the checkpoint was taken (bible section 6: checkpoints store difficulty). */
+	UPROPERTY(BlueprintReadOnly, Category = "Save") EETMDifficulty Difficulty = EETMDifficulty::Standard;
+	UPROPERTY(BlueprintReadOnly, Category = "Save") FDateTime SavedAt;
+	/** The run so far, so a level continued later is scored as one run (T-0083). */
+	UPROPERTY(BlueprintReadOnly, Category = "Save") FETMMissionResult Run;
+	/** Results of the campaign levels finished before this one. */
+	UPROPERTY(BlueprintReadOnly, Category = "Save") TArray<FETMMissionResult> Finished;
 };
 
 /** Per level: the best completed run and the most recent run. */

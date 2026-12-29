@@ -1,5 +1,8 @@
 #include "Player/XRSeatedRigPawn.h"
 #include "Player/SeatedCalibration.h"
+#include "Player/AimAidModel.h"
+#include "Bosses/Base/BossBase.h"
+#include "Settings/PlayOptions.h"
 #include "Player/CalibrationSaveGame.h"
 #include "ETM.h"
 #include "Camera/CameraComponent.h"
@@ -138,18 +141,48 @@ void AXRSeatedRigPawn::Tick(float DeltaSeconds)
 	}
 
 	// Looking at a target never aims a cannon; only the controllers do (bible section 4).
-	UpdateCannonAim(LeftController, LeftCannon, LeftAimOffset);
-	UpdateCannonAim(RightController, RightCannon, RightAimOffset);
+	UpdateCannonAim(true, DeltaSeconds);
+	UpdateCannonAim(false, DeltaSeconds);
 	if (!AimOverride[0].IsNearlyZero()) LeftCannon->SetAimDirection(AimOverride[0]);
 	if (!AimOverride[1].IsNearlyZero()) RightCannon->SetAimDirection(AimOverride[1]);
 }
 
-void AXRSeatedRigPawn::UpdateCannonAim(const UMotionControllerComponent* Hand, UCannonComponent* Cannon, const FRotator& Offset) const
+void AXRSeatedRigPawn::UpdateCannonAim(bool bLeftHand, float DeltaSeconds)
 {
+	const FETMSettings& Options = UETMPlayOptions::Get(this);
+	const UMotionControllerComponent* Hand = bLeftHand ? LeftController : RightController;
+	const bool bLeftCannon = bLeftHand != Options.bSwapHands;
+	UCannonComponent* Cannon = bLeftCannon ? LeftCannon : RightCannon;
+	const FRotator& Offset = bLeftHand ? LeftAimOffset : RightAimOffset; // belongs to how that hand holds its controller
 	// When a controller loses tracking the cannon holds its last aim instead of snapping to a stale pose.
 	if (!Hand || !Cannon || !Hand->IsTracked()) return;
 	const FQuat Aim = Hand->GetComponentQuat() * Offset.Quaternion();
-	Cannon->SetAimDirection(Aim.GetForwardVector());
+	FVector& Smoothed = SmoothedAim[bLeftHand ? 0 : 1];
+	Smoothed = ETMAimAid::Smooth(Smoothed, Aim.GetForwardVector(), Options.AimSmoothing, DeltaSeconds);
+	FVector Direction = Smoothed;
+	if (Options.bTargetAssistance)
+	{
+		Direction = ETMAimAid::Assist(Smoothed, FindAssistDirection(Cannon, bLeftCannon ? LeftMissileLock : RightMissileLock, Smoothed));
+	}
+	Cannon->SetAimDirection(Direction);
+}
+
+FVector AXRSeatedRigPawn::FindAssistDirection(const UCannonComponent* Cannon, const UMissileLockComponent* Lock, const FVector& Aim) const
+{
+	const FVector From = Cannon->GetComponentLocation();
+	const AEnemyBase* Enemy = Lock ? Lock->FindEnemyAlong(From, Aim, ETMAimAid::AssistConeDeg) : nullptr;
+	const ABossBase* Boss = Cast<ABossBase>(Enemy);
+	if (!Enemy || (Boss && !Boss->HasOpenTarget())) return FVector::ZeroVector; // shut armour takes nothing
+	return Enemy->GetAimPoint() - From;
+}
+
+void AXRSeatedRigPawn::SetSeatHeight(float Cm)
+{
+	const float Change = Cm - SeatHeight;
+	if (FMath::IsNearlyZero(Change)) return;
+	SeatHeight = Cm;
+	if (VROrigin) VROrigin->AddRelativeLocation(FVector(0.f, 0.f, Change));
+	OnCalibrationChanged.Broadcast();
 }
 
 void AXRSeatedRigPawn::SetTrigger(bool bLeft, bool bHeld)
@@ -194,7 +227,7 @@ bool AXRSeatedRigPawn::Recenter()
 {
 	FTransform Head;
 	if (!VROrigin || !GetHeadPoseInTracking(Head)) return false;
-	VROrigin->SetRelativeTransform(ETMSeated::SolveSeatRecenter(Head, DesignEyeLocation, VROrigin->GetRelativeTransform()));
+	VROrigin->SetRelativeTransform(ETMSeated::SolveSeatRecenter(Head, DesignEyeLocation + FVector(0.f, 0.f, SeatHeight), VROrigin->GetRelativeTransform()));
 	bSeatCalibrated = true;
 	OnCalibrationChanged.Broadcast();
 	return true;

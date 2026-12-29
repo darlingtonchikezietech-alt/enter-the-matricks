@@ -34,6 +34,9 @@ public:
 	/** The enemy the barrel points at right now (inside the cone, in view, in range), or null. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Missile") AEnemyBase* FindAimedEnemy() const;
 
+	/** The enemy nearest that line inside a cone around it, in view and in range, or null. */
+	AEnemyBase* FindEnemyAlong(const FVector& From, const FVector& Direction, float ConeDeg) const;
+
 	UFUNCTION(BlueprintPure, Category = "ETM|Missile") AEnemyBase* GetLockedTarget() const { return LockedTarget.Get(); }
 	UFUNCTION(BlueprintPure, Category = "ETM|Missile") bool IsLocked() const { return LockedTarget.IsValid(); }
 	/** 0 to 1 while a lock builds, 1 while locked: drives the lock reticle (T-0063). */

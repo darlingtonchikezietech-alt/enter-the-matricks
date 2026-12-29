@@ -6,6 +6,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Input/RigPlayerController.h"
 #include "Player/XRSeatedRigPawn.h"
+#include "Save/ETMSaveStore.h"
 #include "ETM.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -67,6 +68,7 @@ void UETMInterruptionSubsystem::AddReason(EETMPauseReason Reason)
 	if (Reason == EETMPauseReason::None) return;
 	const bool bWasClear = Reasons == EETMPauseReason::None;
 	Reasons |= Reason;
+	if (Reason != EETMPauseReason::Menu) SetSettingsOpen(false); // the panel has something more urgent to say
 	// Immediate pause (bible section 11). An interruption during the countdown cancels it.
 	if (bWasClear || PlayState == EETMPlayState::Countdown)
 	{
@@ -99,6 +101,7 @@ void UETMInterruptionSubsystem::ToggleMenuPause()
 {
 	if (bLeaving) return;
 	bConfirmingMainMenu = false;
+	SetSettingsOpen(false);
 	if (HasReason(EETMPauseReason::Menu)) ResumeFromMenu(); else OpenPauseMenu();
 }
 
@@ -173,16 +176,30 @@ void UETMInterruptionSubsystem::UpdatePausePanel()
 		else if (bConfirmingMainMenu)
 		{
 			Title = TEXT("GO TO MAIN MENU?");
-			Body = TEXT("Your progress in this level will be lost\nStick click    Yes, main menu\nTrigger    No, go back");
+			const bool bSaved = Flow && Flow->GetStage() == EETMFlowStage::Level && Flow->GetSavedLevel() == Flow->GetLevelIndex();
+			Body = bSaved ? TEXT("CONTINUE there brings you back to your last checkpoint") : TEXT("Your progress in this level will be lost");
+			Body += TEXT("\nRight stick click    Yes, main menu\nTrigger    No, go back");
+		}
+		else if (bSettingsOpen)
+		{
+			Title = SettingsMenu.GetTitle();
+			const TArray<FETMSettingsMenu::EOption>& Options = SettingsMenu.GetPage().Options;
+			for (int32 i = 0; i < Options.Num(); ++i)
+			{
+				const FString Value = SettingsMenu.GetValue(Options[i]);
+				const FString Line = FETMSettingsMenu::GetLabel(Options[i]) + (Value.IsEmpty() ? FString() : TEXT(": ") + Value);
+				Body += i == SettingsMenu.GetRow() ? TEXT(">  ") + Line + TEXT("  <\n") : Line + TEXT("\n");
+			}
+			Body += TEXT("\nTriggers    Left less, right more\nY / B    Up        X / A    Down\nLeft stick click    Back");
 		}
 		else
 		{
 			Title = TEXT("PAUSED");
-			Body = TEXT("Trigger    Resume\n") + Choices;
-			if (Flow && Flow->CanReturnToTitle()) Body += TEXT("\nStick click    Main menu");
+			Body = TEXT("Trigger    Resume\n") + Choices + TEXT("\nLeft stick click    Settings");
+			if (Flow && Flow->CanReturnToTitle()) Body += TEXT("\nRight stick click    Main menu");
 		}
 	}
-	if (!PanelStatus.IsEmpty() && !bConfirmingMainMenu && !bLeaving) Body += TEXT("\n\n") + PanelStatus;
+	if (!PanelStatus.IsEmpty() && !bConfirmingMainMenu && !bLeaving && !bSettingsOpen) Body += TEXT("\n\n") + PanelStatus;
 	PausePanel->Setup(FText::FromString(Title), Body, {});
 
 	if (bNewPanel) PlacePausePanel();
@@ -228,6 +245,24 @@ void UETMInterruptionSubsystem::HandlePauseMenuAction(ERigPauseMenuAction Action
 	}
 	switch (Action)
 	{
+	case ERigPauseMenuAction::Settings:
+		SetSettingsOpen(!bSettingsOpen);
+		return;
+	case ERigPauseMenuAction::SettingsDown:
+	case ERigPauseMenuAction::SettingsUp:
+	case ERigPauseMenuAction::SettingsLess:
+	case ERigPauseMenuAction::SettingsMore:
+		if (!bSettingsOpen) return;
+		if (Action == ERigPauseMenuAction::SettingsDown || Action == ERigPauseMenuAction::SettingsUp)
+		{
+			SettingsMenu.MoveRow(Action == ERigPauseMenuAction::SettingsUp ? -1 : 1);
+		}
+		else
+		{
+			SettingsMenu.Change(SettingsMenu.GetSelected(), Action == ERigPauseMenuAction::SettingsLess ? -1 : 1);
+		}
+		UpdatePausePanel();
+		return;
 	case ERigPauseMenuAction::Resume:
 		if (HasReason(EETMPauseReason::Menu)) ResumeFromMenu();
 		return;
@@ -245,8 +280,23 @@ void UETMInterruptionSubsystem::HandlePauseMenuAction(ERigPauseMenuAction Action
 	UpdatePausePanel();
 }
 
+void UETMInterruptionSubsystem::SetSettingsOpen(bool bOpen)
+{
+	if (bOpen && (PlayState != EETMPlayState::Paused || Reasons != EETMPauseReason::Menu)) return;
+	if (bOpen == bSettingsOpen) return;
+	bSettingsOpen = bOpen;
+	if (BoundController.IsValid()) BoundController->SetPauseSettingsOpen(bOpen);
+	if (bOpen)
+	{
+		const UETMCampaignFlow* Flow = UETMCampaignFlowSubsystem::FindFlow(this);
+		SettingsMenu.Open(GetWorld(), Flow ? Flow->Store : nullptr);
+	}
+	if (PlayState != EETMPlayState::Running) UpdatePausePanel();
+}
+
 void UETMInterruptionSubsystem::HandleMainMenuChoice()
 {
+	if (bSettingsOpen) return;
 	UETMCampaignFlow* Flow = UETMCampaignFlowSubsystem::FindFlow(this);
 	// Only from the pause menu itself: not during the countdown, nor under a lost controller or system pause.
 	if (PlayState != EETMPlayState::Paused || Reasons != EETMPauseReason::Menu || !Flow || !Flow->CanReturnToTitle()) return;

@@ -4,6 +4,9 @@
 #include "Objectives/MissionStateSubsystem.h"
 #include "Combat/IntegrityComponent.h"
 #include "Player/XRSeatedRigPawn.h"
+#include "Bosses/Base/BossBase.h"
+#include "Settings/PlayOptions.h"
+#include "Weapons/Feedback/MissileFeedbackComponent.h"
 #include "Weapons/Feedback/CannonFeedbackComponent.h"
 #include "ETM.h"
 #include "Engine/World.h"
@@ -219,9 +222,14 @@ bool UETMSaveStore::SetSettings(const FETMSettings& NewSettings)
 	return bOk;
 }
 
-void UETMSaveStore::ApplySettings(UWorld* World) const
+void UETMSaveStore::ApplySettingsTo(UWorld* World, const FETMSettings& Settings)
 {
 	if (!World) return;
+	const float DamageScale = Settings.Difficulty == EETMDifficulty::Assisted ? GetDefault<UETMSaveStore>()->AssistedDamageScale : 1.f;
+	int32 Rigs = 0;
+
+	// Everything that reads its option when it needs it.
+	if (UETMPlayOptions* Options = World->GetSubsystem<UETMPlayOptions>()) Options->Set(Settings);
 
 	// Haptics and reduced flash on every rig's shot feedback.
 	for (TActorIterator<AXRSeatedRigPawn> It(World); It; ++It)
@@ -232,9 +240,18 @@ void UETMSaveStore::ApplySettings(UWorld* World) const
 			Feedback->HapticStrength = Settings.HapticStrength;
 			Feedback->bReducedFlash = Settings.bReducedFlash;
 		}
+		for (UMissileFeedbackComponent* Feedback : { It->LeftMissileFeedback.Get(), It->RightMissileFeedback.Get() })
+		{
+			if (Feedback) Feedback->HapticStrength = Settings.HapticStrength;
+		}
+		It->SetSeatHeight(Settings.SeatHeightCm);
 		// Assisted: reduced incoming damage on the rig (bible section 6).
-		if (It->RigIntegrity) It->RigIntegrity->IncomingDamageScale = Settings.Difficulty == EETMDifficulty::Assisted ? AssistedDamageScale : 1.f;
+		if (It->RigIntegrity) It->RigIntegrity->IncomingDamageScale = DamageScale;
+		++Rigs;
 	}
+	UE_LOG(LogETM, Display, TEXT("Settings applied: %s, %d rig(s)"), *UEnum::GetValueAsString(Settings.Difficulty), Rigs);
+
+	for (TActorIterator<ABossBase> It(World); It; ++It) It->bAssisted = Settings.Difficulty == EETMDifficulty::Assisted;
 
 	// Difficulty: the P-04 boss preset floor (Standard 60%, Assisted 80%) and objective damage.
 	if (UMissionStateSubsystem* Mission = World->GetSubsystem<UMissionStateSubsystem>())
@@ -242,7 +259,7 @@ void UETMSaveStore::ApplySettings(UWorld* World) const
 		Mission->BossObjectiveFloor = Settings.Difficulty == EETMDifficulty::Assisted ? 0.8f : 0.6f;
 		if (AMissionObjective* Objective = Mission->GetObjective())
 		{
-			Objective->Integrity->IncomingDamageScale = Settings.Difficulty == EETMDifficulty::Assisted ? AssistedDamageScale : 1.f;
+			Objective->Integrity->IncomingDamageScale = DamageScale;
 		}
 	}
 }
@@ -282,6 +299,7 @@ bool UETMSaveStore::SaveCheckpoint(const FMissionCheckpoint& Checkpoint, const F
 	SavedCheckpoint.Checkpoint = Checkpoint;
 	SavedCheckpoint.Difficulty = Settings.Difficulty;
 	SavedCheckpoint.SavedAt = FDateTime::UtcNow();
+	if (DescribeRun) DescribeRun(SavedCheckpoint);
 	bHasCheckpoint = true;
 
 	UETMProgressSaveGame* Save = NewObject<UETMProgressSaveGame>();

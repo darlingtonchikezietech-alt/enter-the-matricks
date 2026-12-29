@@ -3,9 +3,15 @@
 #include "Bosses/Base/BossBase.h"
 #include "Core/Flow/CampaignFlow.h"
 #include "Core/Flow/CampaignFlowSubsystem.h"
+#include "Core/Flow/ETMMenuPanel.h"
+#include "Core/Game/ETMSandboxGameMode.h"
+#include "Combat/IntegrityComponent.h"
+#include "Encounters/EncounterDirector.h"
 #include "Encounters/Level1Breach.h"
 #include "Enemies/Base/EnemyBase.h"
 #include "Input/RigPlayerController.h"
+#include "Objectives/MissionObjective.h"
+#include "Objectives/MissionStateSubsystem.h"
 #include "Player/XRSeatedRigPawn.h"
 #include "Save/ETMSaveStore.h"
 #include "Weapons/CannonComponent.h"
@@ -18,12 +24,18 @@
 #if !UE_BUILD_SHIPPING
 static FAutoConsoleCommandWithWorldAndArgs GSoakCommand(
 	TEXT("ETM.Soak"),
-	TEXT("ETM.Soak 1: the game plays itself on a loop for performance runs. ETM.Soak 0: stop."),
+	TEXT("ETM.Soak 1 [Standard|Assisted|Veteran] [Continue] [Lose]: the game plays itself on a loop for performance runs. ETM.Soak 0: stop."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UGameInstance* Instance = World ? World->GetGameInstance() : nullptr;
 		UETMSoakPilotSubsystem* Pilot = Instance ? Instance->GetSubsystem<UETMSoakPilotSubsystem>() : nullptr;
-		if (Pilot) Pilot->SetActive(Args.Num() == 0 || Args[0] != TEXT("0"));
+		if (!Pilot) return;
+		const FString Difficulty = Args.Num() > 1 ? Args[1] : FString();
+		Pilot->PilotSettings.Difficulty = Difficulty == TEXT("Assisted") ? EETMDifficulty::Assisted
+			: Difficulty == TEXT("Veteran") ? EETMDifficulty::Veteran : EETMDifficulty::Standard;
+		Pilot->bOwnSave = Args.Contains(TEXT("Continue"));
+		Pilot->bLosing = Args.Contains(TEXT("Lose"));
+		Pilot->SetActive(Args.Num() == 0 || Args[0] != TEXT("0"));
 	}));
 #endif
 
@@ -44,10 +56,20 @@ void UETMSoakPilotSubsystem::SetActive(bool bInActive)
 	if (bActive)
 	{
 		StageSeconds = 0.f;
+		SettingsWorld.Reset();
 		if (Flow)
 		{
 			SetAsideStore = Flow->Store;
-			Flow->Store = nullptr; // the pilot's scores are not the player's
+			if (bOwnSave)
+			{
+				OwnStore = NewObject<UETMSaveStore>(this);
+				OwnStore->SettingsSlot = TEXT("ETM_Soak_Settings");
+				OwnStore->ProgressSlot = TEXT("ETM_Soak_Progress");
+				OwnStore->ResultsSlot = TEXT("ETM_Soak_Results");
+				OwnStore->LoadAll();
+			}
+			Flow->Store = OwnStore; // usually none: the pilot's scores are not the player's
+			Flow->DifficultyOverride = PilotSettings.Difficulty;
 			LastStage = Flow->GetStage();
 		}
 		TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float DeltaSeconds)
@@ -60,7 +82,11 @@ void UETMSoakPilotSubsystem::SetActive(bool bInActive)
 	}
 	FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
 	if (Flow && SetAsideStore) Flow->Store = SetAsideStore;
+	if (Flow) Flow->DifficultyOverride.Reset();
+	if (SetAsideStore) SetAsideStore->ApplySettings(World);
 	SetAsideStore = nullptr;
+	if (OwnStore) OwnStore->BindToMission(nullptr);
+	OwnStore = nullptr;
 	Release(World);
 }
 
@@ -79,13 +105,26 @@ void UETMSoakPilotSubsystem::Release(UWorld* World) const
 void UETMSoakPilotSubsystem::Advance(UWorld* World, UETMCampaignFlow* Flow, float DeltaSeconds)
 {
 	if (!World || !Flow) return;
+	if (SettingsWorld != World && World->HasBegunPlay())
+	{
+		SettingsWorld = World;
+		LostPhases.Reset();
+		LosingPhase = INDEX_NONE;
+		UETMSaveStore::ApplySettingsTo(World, PilotSettings);
+		if (SetAsideStore) SetAsideStore->BindToMission(nullptr); // nor are its checkpoints
+		if (OwnStore) OwnStore->BindToMission(World->GetSubsystem<UMissionStateSubsystem>());
+	}
 	if (UETMInterruptionSubsystem* Pause = World->GetSubsystem<UETMInterruptionSubsystem>())
 	{
 		Pause->bWatchTracking = false; // the controllers are lying on a desk
 		if (Pause->HasReason(EETMPauseReason::Menu)) Pause->ResumeFromMenu();
 	}
+	// A lost level: press RETRY, as a player would.
+	AETMSandboxGameMode* Mode = World->GetAuthGameMode<AETMSandboxGameMode>();
+	if (Mode && Mode->GetPanel() && LastStage == EETMFlowStage::Level) Mode->GetPanel()->Press(TEXT("Retry"));
 	PlayFlow(Flow, DeltaSeconds);
 	PlayRig(World, DeltaSeconds);
+	if (bLosing) Lose(World, DeltaSeconds);
 }
 
 void UETMSoakPilotSubsystem::PlayFlow(UETMCampaignFlow* Flow, float DeltaSeconds)
@@ -106,13 +145,35 @@ void UETMSoakPilotSubsystem::PlayFlow(UETMCampaignFlow* Flow, float DeltaSeconds
 
 	switch (Stage)
 	{
-	case EETMFlowStage::Title: Flow->StartCampaign(); break;
+	case EETMFlowStage::Title: if (!Flow->ResumeCampaign()) Flow->StartCampaign(); break;
 	case EETMFlowStage::LevelResults: Flow->Continue(); break;
 	case EETMFlowStage::Ending: Flow->SkipEnding(); break;
 	case EETMFlowStage::CampaignResults:
 	case EETMFlowStage::Practice: Flow->ReturnToTitle(); break;
 	default: break;
 	}
+}
+
+void UETMSoakPilotSubsystem::Lose(UWorld* World, float DeltaSeconds)
+{
+	UMissionStateSubsystem* Mission = World->GetSubsystem<UMissionStateSubsystem>();
+	TActorIterator<AEncounterDirector> Director(World);
+	TActorIterator<AXRSeatedRigPawn> Rig(World);
+	if (LastStage != EETMFlowStage::Level || !Mission || !Director || !Rig || Director->GetState() != EEncounterState::Running) return;
+	const int32 Phase = Director->GetPhaseIndex();
+	if (Phase != LosingPhase)
+	{
+		LosingPhase = Phase;
+		LosingSeconds = 0.f;
+	}
+	LosingSeconds += DeltaSeconds;
+	if (LosingSeconds < LoseAfterSeconds || LostPhases.Contains(Phase)) return;
+	LostPhases.Add(Phase);
+	LosingPhase = INDEX_NONE;
+	UE_LOG(LogETM, Display, TEXT("Soak pilot: losing phase %d (%s) on purpose"), Phase, *Director->Phases[Phase].Name.ToString());
+	AMissionObjective* Objective = Mission->GetObjective();
+	if (Phase % 2 == 1 && Objective) Objective->Integrity->ApplyIntegrityDamage(1.e6f);
+	else Rig->RigIntegrity->ApplyIntegrityDamage(1.e6f);
 }
 
 AEnemyBase* UETMSoakPilotSubsystem::PickTarget(const UWorld* World, const UCannonComponent* Cannon)

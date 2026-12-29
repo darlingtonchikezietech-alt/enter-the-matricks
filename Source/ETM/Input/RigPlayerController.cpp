@@ -1,4 +1,5 @@
 #include "Input/RigPlayerController.h"
+#include "Settings/PlayOptions.h"
 #include "Input/RigInputSaveGame.h"
 #include "Save/ETMSaveStore.h"
 #include "Player/XRSeatedRigPawn.h"
@@ -147,6 +148,9 @@ void ARigPlayerController::ProcessRawInput(const ETMInput::FRawInput& Raw, float
 	}
 	bWasPaused = false;
 
+	const FETMSettings& Options = UETMPlayOptions::Get(this);
+	Router.bToggleVent = Options.bToggleVent && !InputOverride.IsSet(); // the soak pilot plays with the plain controls
+	Router.bSwapHands = Options.bSwapHands && !InputOverride.IsSet();
 	const ETMInput::FCommands Commands = Router.Step(Raw, DeltaTime);
 	LogTrigger(0, Commands.bFireLeft, Raw.LeftTrigger, Raw.LeftGrip, DeltaTime);
 	LogTrigger(1, Commands.bFireRight, Raw.RightTrigger, Raw.RightGrip, DeltaTime);

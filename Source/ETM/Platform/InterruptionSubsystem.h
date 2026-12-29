@@ -12,13 +12,14 @@
 // Pause panel (T-0059): while paused, a world-space panel floats in front of the player's head, naming the
 // reason and showing the countdown. The cannons cannot shoot while the world is paused, so its choices come
 // from the controller buttons (ARigPlayerController::OnPauseMenuAction): trigger resumes, A/X recenters,
-// B/Y Forward re-anchors (P-11), a thumbstick click leaves for the main menu after a second click (T-0075).
+// B/Y Forward re-anchors (P-11), a left thumbstick click opens the settings (T-0082), a right one leaves for the main menu after a second click (T-0075).
 // The world stays paused while the view fades out, so nothing can hit the player on the way.
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Input/RigInputTypes.h"
+#include "Settings/SettingsMenu.h"
 #include "InterruptionSubsystem.generated.h"
 
 class AETMMenuPanel;
@@ -104,6 +105,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ETM|Pause") void HandlePauseMenuAction(ERigPauseMenuAction Action);
 	/** The panel shown while paused, or null while running. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Pause") AETMMenuPanel* GetPausePanel() const { return PausePanel; }
+	UFUNCTION(BlueprintPure, Category = "ETM|Pause") bool IsSettingsOpen() const { return bSettingsOpen; }
+	FETMSettingsMenu& GetSettingsMenu() { return SettingsMenu; }
 	/** How far in front of the head the panel floats, in cm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ETM|Pause") float PausePanelDistance = 120.f;
 
@@ -119,6 +122,8 @@ private:
 	void PlacePausePanel();
 	/** Shows the main-menu question, or leaves if it is already showing. */
 	void HandleMainMenuChoice();
+	/** Opens or closes the settings on the pause panel. Only from the pause menu itself. */
+	void SetSettingsOpen(bool bOpen);
 
 	UPROPERTY(Transient) TObjectPtr<APlayerState> Pauser;
 	UPROPERTY(Transient) TWeakObjectPtr<class ARigPlayerController> BoundController;
@@ -128,6 +133,8 @@ private:
 	int32 ShownCountdownSeconds = -1;
 	/** The panel is asking "return to main menu?"; any choice but a second click takes it back. */
 	bool bConfirmingMainMenu = false;
+	bool bSettingsOpen = false;
+	FETMSettingsMenu SettingsMenu;
 	/** On the way to the main menu: the world stays paused until the title loads and further choices are ignored. */
 	bool bLeaving = false;
 	/** Re-place the panel next frame, once the camera has picked up a recenter. */

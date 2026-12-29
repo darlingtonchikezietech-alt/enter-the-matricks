@@ -175,13 +175,17 @@ bool FETMFlowTrackingTest::RunTest(const FString&)
 	Rig->LeftCannon->OnFired.Broadcast(Weak);
 	Rig->RightCannon->OnFired.Broadcast(Blocked);
 	Rig->Defense->OnBraceAbsorbedDamage.Broadcast(30.f, 10.f);
+	// Points are kept from the last checkpoint on: what a lost attempt earned after it goes, its shots stay.
+	Mission->OnCheckpointRecorded.Broadcast(FMissionCheckpoint());
+	Rig->LeftCannon->OnFired.Broadcast(Weak);
+	Rig->Defense->OnBraceAbsorbedDamage.Broadcast(50.f, 0.f);
 	Mission->OnRetryStarted.Broadcast(FMissionCheckpoint());
 	for (float T = 0.f; T < 3.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
 
 	TestTrue(TEXT("Level complete"), Flow->NotifyLevelComplete(World));
 	const FETMMissionResult R = Flow->GetLevelResult(0);
-	TestEqual(TEXT("Shots fired"), R.ShotsFired, 4);
-	TestEqual(TEXT("Shots hit"), R.ShotsHit, 2);
+	TestEqual(TEXT("Shots fired"), R.ShotsFired, 5);
+	TestEqual(TEXT("Shots hit"), R.ShotsHit, 3);
 	TestEqual(TEXT("Weak-point hits"), R.WeakPointHits, 1);
 	TestEqual(TEXT("Damage prevented = brace absorbed"), R.DamagePrevented, 30.f);
 	TestEqual(TEXT("Retries"), R.Retries, 1);
@@ -190,7 +194,7 @@ bool FETMFlowTrackingTest::RunTest(const FString&)
 
 	// Tracking stops with the level: later shots do not change the stored result.
 	Rig->LeftCannon->OnFired.Broadcast(Hit);
-	TestEqual(TEXT("Stopped tracking"), Flow->GetLevelResult(0).ShotsFired, 4);
+	TestEqual(TEXT("Stopped tracking"), Flow->GetLevelResult(0).ShotsFired, 5);
 	Wrapper.DestroyTestWorld(true);
 	return true;
 }
@@ -220,7 +224,7 @@ bool FETMFlowSandboxTest::RunTest(const FString&)
 		TestNotNull(TEXT("Title panel"), Panel);
 		if (!Panel) return false;
 		TestEqual(TEXT("Title"), Panel->GetTitleString(), FString(TEXT("ENTER THE MATRICKS")));
-		TestEqual(TEXT("Two buttons"), Panel->GetButtonIds(), TArray<FName>{ TEXT("Start"), TEXT("Practice") });
+		TestEqual(TEXT("Three buttons"), Panel->GetButtonIds(), TArray<FName>{ TEXT("Start"), TEXT("Practice"), TEXT("Settings") });
 		TestNull(TEXT("No objective on the title"), Mode->GetSandboxObjective());
 		TestTrue(TEXT("No encounter on the title"), !Mode->GetSandboxDirector() || Mode->GetSandboxDirector()->GetState() != EEncounterState::Running);
 		const float Distance = FVector::Dist(Panel->GetActorLocation(), Rig->GetActorTransform().TransformPosition(Rig->DesignEyeLocation));

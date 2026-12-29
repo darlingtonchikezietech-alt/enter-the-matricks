@@ -5,6 +5,7 @@
 #include "Save/ETMSaveStore.h"
 #include "ETM.h"
 #include "Engine/World.h"
+#include "Misc/PackageName.h"
 
 // ---------------------------------------------------------------------------------------------
 // Player choices
@@ -13,8 +14,28 @@
 bool UETMCampaignFlow::StartCampaign()
 {
 	if (Stage != EETMFlowStage::Title) return false;
+	// An older checkpoint stays until this campaign reaches its first one, so a slip on the title loses nothing.
+	Resume.Reset();
 	Results.Reset();
 	BeginTransition(EETMFlowStage::Level, 0);
+	return true;
+}
+
+int32 UETMCampaignFlow::GetSavedLevel() const
+{
+	if (!Store || !Store->HasSavedCheckpoint()) return INDEX_NONE;
+	const FString& Map = Store->GetSavedCheckpoint().MapName;
+	return LevelMaps.IndexOfByPredicate([&Map](const FString& Path) { return FPackageName::GetShortName(Path) == Map; });
+}
+
+bool UETMCampaignFlow::ResumeCampaign()
+{
+	const int32 SavedLevel = GetSavedLevel();
+	if (Stage != EETMFlowStage::Title || SavedLevel == INDEX_NONE) return false;
+	Resume = Store->GetSavedCheckpoint();
+	Results = Resume->Finished;
+	UE_LOG(LogETM, Display, TEXT("Campaign flow: continuing level %d from '%s'"), SavedLevel + 1, *Resume->Checkpoint.Name.ToString());
+	BeginTransition(EETMFlowStage::Level, SavedLevel);
 	return true;
 }
 
@@ -128,10 +149,23 @@ void UETMCampaignFlow::BeginLevel(UWorld* World, AXRSeatedRigPawn* Rig)
 	StopTracking();
 	Run = FETMMissionResult();
 	Run.Level = ETMFlow::LevelId(LevelIndex);
-	if (Store) Run.Difficulty = Store->GetSettings().Difficulty;
+	Run.Difficulty = GetDifficulty();
+	if (Resume.IsSet())
+	{
+		// Continued after closing the game: still one run, with its shots, retries and time so far.
+		if (Resume->Run.Level == Run.Level)
+		{
+			Run = Resume->Run;
+			Run.Difficulty = FMath::Min(Run.Difficulty, GetDifficulty());
+		}
+		Resume.Reset();
+	}
+	if (Store) Store->OnSettingsChanged.AddUniqueDynamic(this, &UETMCampaignFlow::HandleSettingsChanged);
+	DescribeRunTo(Store);
 	RunWorld = World;
 	RunRig = Rig;
-	RunStartTime = World ? World->GetTimeSeconds() : 0.0;
+	HandleCheckpoint(FMissionCheckpoint()); // the level starts from one
+	RunStartTime = (World ? World->GetTimeSeconds() : 0.0) - Run.DurationSeconds;
 	bTracking = true;
 	if (Rig)
 	{
@@ -142,6 +176,7 @@ void UETMCampaignFlow::BeginLevel(UWorld* World, AXRSeatedRigPawn* Rig)
 	if (UMissionStateSubsystem* Mission = World ? World->GetSubsystem<UMissionStateSubsystem>() : nullptr)
 	{
 		Mission->OnRetryStarted.AddUniqueDynamic(this, &UETMCampaignFlow::HandleRetry);
+		Mission->OnCheckpointRecorded.AddUniqueDynamic(this, &UETMCampaignFlow::HandleCheckpoint);
 		RunMission = Mission;
 	}
 }
@@ -163,13 +198,40 @@ bool UETMCampaignFlow::NotifyLevelComplete(UWorld* World)
 	StopTracking();
 	if (Results.Num() <= LevelIndex) Results.SetNum(LevelIndex + 1);
 	Results[LevelIndex] = Result;
-	if (Store) Store->RecordResult(Result);
+	if (Store)
+	{
+		Store->RecordResult(Result);
+		// Closing the game at the results must lead to the next level, not back into this one.
+		if (LevelIndex + 1 < ETMFlow::LevelCount && LevelMaps.IsValidIndex(LevelIndex + 1))
+		{
+			Run = FETMMissionResult();
+			DescribeRunTo(Store);
+			FMissionCheckpoint Next;
+			Next.Name = TEXT("Start");
+			Next.bValid = true;
+			Store->SaveCheckpoint(Next, FPackageName::GetShortName(LevelMaps[LevelIndex + 1]));
+		}
+		else Store->ClearCheckpoint();
+	}
 	UE_LOG(LogETM, Display, TEXT("Level %d complete in %s, accuracy %.0f%%, score %d"), LevelIndex + 1,
 		*ETMFlow::FormatTime(Result.DurationSeconds), Result.GetAccuracy() * 100.f, Result.Score);
 
 	// Level 1: brief results, then the relocation fade. Level 2: the ending, then the campaign results.
 	SetStage(LevelIndex + 1 < ETMFlow::LevelCount ? EETMFlowStage::LevelResults : EETMFlowStage::Ending);
 	return true;
+}
+
+void UETMCampaignFlow::DescribeRunTo(UETMSaveStore* To)
+{
+	if (!To) return;
+	To->DescribeRun = [WeakThis = TWeakObjectPtr<UETMCampaignFlow>(this)](FETMSavedCheckpoint& Saved)
+	{
+		if (!WeakThis.IsValid()) return;
+		if (WeakThis->bTracking) Saved.MapName = FPackageName::GetShortName(WeakThis->MapFor(EETMFlowStage::Level, WeakThis->LevelIndex));
+		Saved.Run = WeakThis->GetCurrentRun();
+		Saved.Finished = WeakThis->Results;
+		Saved.Finished.SetNum(FMath::Min(Saved.Finished.Num(), WeakThis->bTracking ? WeakThis->LevelIndex : WeakThis->LevelIndex + 1));
+	};
 }
 
 int32 UETMCampaignFlow::GetCampaignScore() const
@@ -183,13 +245,18 @@ void UETMCampaignFlow::StopTracking()
 {
 	if (!bTracking) return;
 	bTracking = false;
+	if (Store) Store->OnSettingsChanged.RemoveAll(this);
 	if (AXRSeatedRigPawn* Rig = RunRig.Get())
 	{
 		if (Rig->LeftCannon) Rig->LeftCannon->OnFired.RemoveAll(this);
 		if (Rig->RightCannon) Rig->RightCannon->OnFired.RemoveAll(this);
 		if (Rig->Defense) Rig->Defense->OnBraceAbsorbedDamage.RemoveAll(this);
 	}
-	if (UMissionStateSubsystem* Mission = RunMission.Get()) Mission->OnRetryStarted.RemoveAll(this);
+	if (UMissionStateSubsystem* Mission = RunMission.Get())
+	{
+		Mission->OnRetryStarted.RemoveAll(this);
+		Mission->OnCheckpointRecorded.RemoveAll(this);
+	}
 	RunRig.Reset();
 	RunMission.Reset();
 }
@@ -207,7 +274,29 @@ void UETMCampaignFlow::HandleBraceAbsorbed(float Absorbed, float Passed)
 	Run.DamagePrevented += FMath::Max(0.f, Absorbed);
 }
 
+EETMDifficulty UETMCampaignFlow::GetDifficulty() const
+{
+	if (DifficultyOverride.IsSet()) return DifficultyOverride.GetValue();
+	return Store ? Store->GetSettings().Difficulty : EETMDifficulty::Standard;
+}
+
+void UETMCampaignFlow::HandleSettingsChanged(const FETMSettings& Settings)
+{
+	Run.Difficulty = FMath::Min(Run.Difficulty, Settings.Difficulty);
+}
+
+void UETMCampaignFlow::HandleCheckpoint(const FMissionCheckpoint& Checkpoint)
+{
+	WeakPointHitsAtCheckpoint = Run.WeakPointHits;
+	DamagePreventedAtCheckpoint = Run.DamagePrevented;
+}
+
 void UETMCampaignFlow::HandleRetry(const FMissionCheckpoint& Checkpoint)
 {
 	++Run.Retries;
+	// The lost attempt still counts for accuracy and time, but its points go.
+	Run.WeakPointHits = WeakPointHitsAtCheckpoint;
+	Run.DamagePrevented = DamagePreventedAtCheckpoint;
+	// Saved at once, so closing the game does not wipe a retry from the score.
+	if (Store && Store->HasSavedCheckpoint()) Store->SaveCheckpoint(Checkpoint, Store->GetSavedCheckpoint().MapName);
 }

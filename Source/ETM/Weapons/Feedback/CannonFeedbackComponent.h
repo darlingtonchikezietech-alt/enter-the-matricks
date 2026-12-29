@@ -145,6 +145,8 @@ private:
 
 	UStaticMeshComponent* MakeVisual(const TCHAR* Name, UStaticMesh* Mesh, USceneComponent* Parent, bool bWorldSpace);
 	void PlayHaptic(float Amplitude, float Duration);
+	/** The hand that feels this cannon: the other one while the hands are swapped. */
+	bool IsInLeftHand() const;
 	void StopHaptic();
 	void UpdateTracer(FTracer& Tracer) const;
 

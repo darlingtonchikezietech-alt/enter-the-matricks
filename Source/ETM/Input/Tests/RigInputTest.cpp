@@ -352,10 +352,10 @@ bool FETMRouterPausedTest::RunTest(const FString&)
 	Raw.bRightSecondary = false;
 	Router.StepPaused(Raw, bMenu);
 
-	Raw.bLeftStickClick = true;
-	TestEqual(TEXT("Stick click asks for the main menu"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::MainMenu);
+	Raw.bRightStickClick = true;
+	TestEqual(TEXT("Right stick click asks for the main menu"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::MainMenu);
 	TestEqual(TEXT("Held stick counts once"), Router.StepPaused(Raw, bMenu), ERigPauseMenuAction::None);
-	Raw.bLeftStickClick = false;
+	Raw.bRightStickClick = false;
 	Router.StepPaused(Raw, bMenu);
 
 	Raw.bMenu = true;

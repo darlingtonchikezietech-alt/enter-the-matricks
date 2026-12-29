@@ -1,4 +1,5 @@
 #include "Bosses/Base/BossEffectsComponent.h"
+#include "Settings/PlayOptions.h"
 #include "Bosses/Base/BossBase.h"
 #include "Enemies/Base/EnemyDeathBurst.h"
 #include "Camera/CameraComponent.h"
@@ -121,7 +122,7 @@ FString UBossEffectsComponent::GetWarningText() const
 
 void UBossEffectsComponent::PlaySound(USoundBase* Sound, const FVector& Location, float Volume, float Pitch) const
 {
-	if (Sound && GetWorld() && GetWorld()->bAllowAudioPlayback) UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, Volume, Pitch);
+	UETMPlayOptions::PlaySoundAt(this, Sound, Location, Volume, Pitch);
 }
 
 void UBossEffectsComponent::BeginDeath()

@@ -1,4 +1,5 @@
 #include "Enemies/Base/EnemyBase.h"
+#include "Settings/PlayOptions.h"
 #include "Enemies/Base/AttackTokenSubsystem.h"
 #include "Enemies/Base/EnemyDeathBurst.h"
 #include "ETM.h"
@@ -42,6 +43,7 @@ void AEnemyBase::SetInPlay(bool bInPlay)
 	SetActorHiddenInGame(!bInPlay);
 	SetActorEnableCollision(bInPlay);
 	SetActorTickEnabled(bInPlay);
+	if (bInPlay) UETMPlayOptions::ApplyEffectsVolume(this);
 }
 
 bool AEnemyBase::SetState(EEnemyState NewState)
@@ -197,7 +199,7 @@ void AEnemyBase::AdvanceState(float DeltaTime)
 	case EEnemyState::Attacking:
 		if (bAttackPending)
 		{
-			AttackTimeRemaining -= DeltaTime;
+			AttackTimeRemaining -= DeltaTime / AttackWarningScale;
 			if (AttackTimeRemaining <= 0.f)
 			{
 				AActor* Target = PendingAttackTarget.Get();
@@ -216,7 +218,7 @@ void AEnemyBase::AdvanceState(float DeltaTime)
 		break;
 
 	case EEnemyState::Staggered:
-		if (TimeInState >= StaggerDuration)
+		if (TimeInState >= StaggerDuration * UETMPlayOptions::RecoveryScale(this))
 		{
 			SetState(EEnemyState::Approaching);
 		}
@@ -275,8 +277,9 @@ bool AEnemyBase::BeginAttack(AActor* Target, float Damage, float TelegraphSecond
 	PendingAttackTarget = Target;
 	PendingAttackDamage = FMath::Max(0.f, Damage);
 	AttackTimeRemaining = FMath::Max(0.f, TelegraphSeconds);
+	AttackWarningScale = UETMPlayOptions::WarningScale(this); // fixed for this attack, so changing difficulty never cuts a warning short
 	bAttackPending = true;
-	OnAttackTelegraph.Broadcast(this, AttackTimeRemaining, Target);
+	OnAttackTelegraph.Broadcast(this, AttackTimeRemaining * AttackWarningScale, Target);
 	return true;
 }
 

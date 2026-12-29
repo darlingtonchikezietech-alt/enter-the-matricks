@@ -1,4 +1,5 @@
 #include "Weapons/Feedback/CannonFeedbackComponent.h"
+#include "Settings/PlayOptions.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -177,7 +178,7 @@ void UCannonFeedbackComponent::HandleShot(const FCannonShot& Shot)
 		const bool bHeld = HeldFireSounds.Num() > 0 && ReportsPlayed > 0 && Now - LastReportTime < HeldFireSeconds;
 		LastReport = bHeld ? HeldFireSounds[ReportsPlayed % HeldFireSounds.Num()] : FireSound;
 		LastReportTime = Now;
-		UGameplayStatics::PlaySoundAtLocation(this, LastReport, Shot.MuzzleLocation, 1.f, FireSoundPitch);
+		UETMPlayOptions::PlaySoundAt(this, LastReport, Shot.MuzzleLocation, 1.f, FireSoundPitch);
 		++ReportsPlayed;
 	}
 
@@ -190,7 +191,7 @@ void UCannonFeedbackComponent::HandleOverheatChanged(bool bOverheated)
 	PlayHaptic(1.f, OverheatHapticSeconds); // a long, strong buzz: this cannon has locked
 	if (OverheatSound && Cannon)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, OverheatSound, Cannon->GetComponentLocation());
+		UETMPlayOptions::PlaySoundAt(this, OverheatSound, Cannon->GetComponentLocation());
 	}
 	SetComponentTickEnabled(true);
 }
@@ -199,19 +200,24 @@ void UCannonFeedbackComponent::HandleOverheatChanged(bool bOverheated)
 // Haptics
 // ---------------------------------------------------------------------------------------------
 
+bool UCannonFeedbackComponent::IsInLeftHand() const
+{
+	return bLeftHand != UETMPlayOptions::Get(this).bSwapHands;
+}
+
 void UCannonFeedbackComponent::PlayHaptic(float Amplitude, float Duration)
 {
 	LastHaptic.Amplitude = FMath::Clamp(Amplitude * HapticStrength, 0.f, 1.f);
 	LastHaptic.Frequency = ShotHapticFrequency;
 	LastHaptic.Duration = Duration;
-	LastHaptic.bLeftHand = bLeftHand;
+	LastHaptic.bLeftHand = IsInLeftHand();
 	if (LastHaptic.Amplitude <= 0.f) return; // haptics off
 
 	HapticRemaining = FMath::Max(HapticRemaining, Duration);
 	const APawn* Pawn = Cast<APawn>(GetOwner());
 	if (APlayerController* Controller = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr)
 	{
-		Controller->SetHapticsByValue(LastHaptic.Frequency, LastHaptic.Amplitude, bLeftHand ? EControllerHand::Left : EControllerHand::Right);
+		Controller->SetHapticsByValue(LastHaptic.Frequency, LastHaptic.Amplitude, IsInLeftHand() ? EControllerHand::Left : EControllerHand::Right);
 	}
 }
 
@@ -221,7 +227,7 @@ void UCannonFeedbackComponent::StopHaptic()
 	const APawn* Pawn = Cast<APawn>(GetOwner());
 	if (APlayerController* Controller = Pawn ? Cast<APlayerController>(Pawn->GetController()) : nullptr)
 	{
-		Controller->SetHapticsByValue(0.f, 0.f, bLeftHand ? EControllerHand::Left : EControllerHand::Right);
+		Controller->SetHapticsByValue(0.f, 0.f, IsInLeftHand() ? EControllerHand::Left : EControllerHand::Right);
 	}
 }
 

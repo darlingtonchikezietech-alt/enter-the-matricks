@@ -27,10 +27,12 @@ public:
 
 	// ---- Settings ----
 	UFUNCTION(BlueprintPure, Category = "ETM|Save") const FETMSettings& GetSettings() const { return Settings; }
-	/** Stores and writes the settings, then applies them to any loaded world (haptics, flash, difficulty). */
+	/** Stores and writes the settings. Call ApplySettings afterwards to change the world being played. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Save") bool SetSettings(const FETMSettings& NewSettings);
 	/** Pushes the current settings into a world's rig, mission and objective. Call after a level loads. */
-	UFUNCTION(BlueprintCallable, Category = "ETM|Save") void ApplySettings(UWorld* World) const;
+	UFUNCTION(BlueprintCallable, Category = "ETM|Save") void ApplySettings(UWorld* World) const { ApplySettingsTo(World, Settings); }
+	/** The same with settings that belong to nobody's save (the soak pilot). */
+	static void ApplySettingsTo(UWorld* World, const FETMSettings& Settings);
 
 	// ---- Checkpoint ----
 	/** Saves each checkpoint the mission records, from now on. */
@@ -40,7 +42,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|Save") const FETMSavedCheckpoint& GetSavedCheckpoint() const { return SavedCheckpoint; }
 	/** Restores the saved checkpoint into a running mission. Returns false if there is none. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Save") bool ResumeInto(UMissionStateSubsystem* Mission) const;
-	/** Forget the checkpoint (level completed, or "new game"). */
+	/** Adds what the campaign knows (the run so far, levels finished) to each checkpoint saved. Set by the campaign flow. */
+	TFunction<void(FETMSavedCheckpoint&)> DescribeRun;
+	/** Forget the checkpoint (campaign completed). */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Save") bool ClearCheckpoint();
 
 	// ---- Results ----

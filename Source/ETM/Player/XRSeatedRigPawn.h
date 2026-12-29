@@ -53,6 +53,10 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Calibration") bool ForwardReAnchor();
 
+	/** Raises or lowers the player in the seat by this much from the design eye point, at once and at every recenter (bible section 11). */
+	UFUNCTION(BlueprintCallable, Category = "ETM|Calibration") void SetSeatHeight(float Cm);
+	UFUNCTION(BlueprintPure, Category = "ETM|Calibration") float GetSeatHeight() const { return SeatHeight; }
+
 	/** Sets one hand's controller-to-cannon offset. The value is clamped; roll is ignored. Not saved until SaveCalibration. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Calibration") void SetAimOffset(bool bLeft, FRotator Offset);
 	UFUNCTION(BlueprintPure, Category = "ETM|Calibration") FRotator GetAimOffset(bool bLeft) const { return bLeft ? LeftAimOffset : RightAimOffset; }
@@ -118,7 +122,13 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Calibration") FRotator RightAimOffset = FRotator(-30.f, 0.f, 0.f);
 
 private:
-	void UpdateCannonAim(const UMotionControllerComponent* Hand, UCannonComponent* Cannon, const FRotator& Offset) const;
+	/** Aims both cannons: hand, smoothing, assistance, and which hand holds which cannon (bible section 11). */
+	void UpdateCannonAim(bool bLeftHand, float DeltaSeconds);
+	/** The enemy the aim is bent towards while target assistance is on, or zero. */
+	FVector FindAssistDirection(const UCannonComponent* Cannon, const UMissileLockComponent* Lock, const FVector& Aim) const;
+
+	FVector SmoothedAim[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	float SeatHeight = 0.f;
 	void HandleSystemRecenter();
 
 	FVector AimOverride[2] = { FVector::ZeroVector, FVector::ZeroVector };

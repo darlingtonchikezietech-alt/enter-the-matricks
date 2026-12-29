@@ -25,6 +25,16 @@ struct FETMMenuButton
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Menu") FText Label;
 };
 
+/** One option on a settings panel: "-" and "+" buttons named <Id>.Less and <Id>.More, with the text between them. */
+USTRUCT(BlueprintType)
+struct FETMMenuRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Menu") FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Menu") FString Text;
+};
+
 UCLASS()
 class ETM_API AETMMenuPanel : public AActor
 {
@@ -35,6 +45,9 @@ public:
 
 	/** Fills the panel. Body lines are separated by "\n". Buttons sit in one row below the body, left to right. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Menu") void Setup(const FText& Title, const FString& Body, const TArray<FETMMenuButton>& Buttons);
+
+	/** Fills the panel with adjustable rows, and buttons in one row under them. */
+	UFUNCTION(BlueprintCallable, Category = "ETM|Menu") void SetupRows(const FText& Title, const TArray<FETMMenuRow>& Rows, const TArray<FETMMenuButton>& Buttons);
 
 	/** Presses a button as a shot would. False if it does not exist or the panel is not armed yet. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Menu") bool Press(FName ButtonId);
@@ -59,6 +72,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "ETM|Menu") TObjectPtr<UMaterialInterface> TextMaterial;
 
 private:
+	void Clear(const FText& Title, float TitleHeight, const FString& Body);
+	void AddButton(FName Id, const FText& Label, const FVector& At, float Width, float Height, float TextSize);
+	void AddButtonRow(const TArray<FETMMenuButton>& Buttons, float RowZ);
+	void Arm();
+
 	UPROPERTY(Transient) TArray<TObjectPtr<UBoxComponent>> ButtonBoxes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UActorComponent>> ButtonParts;
 	TArray<FName> ButtonIds;
