@@ -138,6 +138,8 @@ private:
 	float Health = 0.f;
 	float TimeInState = 0.f;
 	float AttackTimeRemaining = 0.f;
+	/** How much longer than written this attack's warning lasts (Assisted, P-39). AttackTimeRemaining stays in written seconds. */
+	float AttackWarningScale = 1.f;
 	float PendingAttackDamage = 0.f;
 	float StaggerDamage = 0.f;
 	float TimeSinceBodyDamage = 0.f;

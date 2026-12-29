@@ -1,4 +1,5 @@
 #include "Bosses/Gatebreaker/Gatebreaker.h"
+#include "Settings/PlayOptions.h"
 #include "Bosses/Gatebreaker/GatebreakerEffectsComponent.h"
 #include "Enemies/Archetypes/EnemyPlaceholderMesh.h"
 #include "Encounters/EncounterDirector.h"
@@ -230,7 +231,7 @@ void AGatebreaker::StartAttack()
 	CurrentAttack = EGatebreakerAttack::Furnace;
 	bArtilleryNext = BossPhase == EGatebreakerPhase::Collapse; // phase 3 alternates artillery and furnace
 	ResetPart(ChamberPart); // rebuilt for every furnace attack
-	SetExposed(ChamberPart, true, FurnaceChargeSeconds); // the chamber is the furnace's shape cue and its weak point
+	SetExposed(ChamberPart, true, FurnaceChargeSeconds * UETMPlayOptions::WarningScale(this)); // the chamber is the furnace's shape cue and its weak point
 	if (ChargeAudio && FurnaceChargeSound) { ChargeAudio->SetSound(FurnaceChargeSound); ChargeAudio->Play(); }
 }
 
@@ -266,9 +267,9 @@ void AGatebreaker::EndFurnace(bool bInterrupted)
 
 void AGatebreaker::OpenCore(float Seconds)
 {
-	CoreOpenRemaining = Seconds;
+	CoreOpenRemaining = Seconds * UETMPlayOptions::RecoveryScale(this);
 	++CoreExposureCount;
-	SetExposed(CorePart, true, Seconds);
+	SetExposed(CorePart, true, CoreOpenRemaining);
 }
 
 void AGatebreaker::UpdateNodeWindows(float DeltaSeconds)

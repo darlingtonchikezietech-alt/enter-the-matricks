@@ -128,7 +128,8 @@ void UETMCampaignFlow::BeginLevel(UWorld* World, AXRSeatedRigPawn* Rig)
 	StopTracking();
 	Run = FETMMissionResult();
 	Run.Level = ETMFlow::LevelId(LevelIndex);
-	if (Store) Run.Difficulty = Store->GetSettings().Difficulty;
+	Run.Difficulty = GetDifficulty();
+	if (Store) Store->OnSettingsChanged.AddUniqueDynamic(this, &UETMCampaignFlow::HandleSettingsChanged);
 	RunWorld = World;
 	RunRig = Rig;
 	RunStartTime = World ? World->GetTimeSeconds() : 0.0;
@@ -183,6 +184,7 @@ void UETMCampaignFlow::StopTracking()
 {
 	if (!bTracking) return;
 	bTracking = false;
+	if (Store) Store->OnSettingsChanged.RemoveAll(this);
 	if (AXRSeatedRigPawn* Rig = RunRig.Get())
 	{
 		if (Rig->LeftCannon) Rig->LeftCannon->OnFired.RemoveAll(this);
@@ -205,6 +207,17 @@ void UETMCampaignFlow::HandleBraceAbsorbed(float Absorbed, float Passed)
 {
 	// P-30 also counts damage from attacks interrupted before they resolved; no event carries that yet.
 	Run.DamagePrevented += FMath::Max(0.f, Absorbed);
+}
+
+EETMDifficulty UETMCampaignFlow::GetDifficulty() const
+{
+	if (DifficultyOverride.IsSet()) return DifficultyOverride.GetValue();
+	return Store ? Store->GetSettings().Difficulty : EETMDifficulty::Standard;
+}
+
+void UETMCampaignFlow::HandleSettingsChanged(const FETMSettings& Settings)
+{
+	Run.Difficulty = FMath::Min(Run.Difficulty, Settings.Difficulty);
 }
 
 void UETMCampaignFlow::HandleRetry(const FMissionCheckpoint& Checkpoint)

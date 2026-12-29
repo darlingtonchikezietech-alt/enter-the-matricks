@@ -14,6 +14,7 @@
 #include "UObject/Object.h"
 #include "Core/Flow/CampaignFlowTypes.h"
 #include "Objectives/MissionTypes.h"
+#include "Save/SaveTypes.h"
 #include "Weapons/CannonComponent.h"
 #include "CampaignFlow.generated.h"
 
@@ -84,6 +85,11 @@ public:
 
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Flow") FOnFlowStageChanged OnStageChanged;
 
+	/** The difficulty levels are built and scored for: the override, the saved setting, or Standard. */
+	EETMDifficulty GetDifficulty() const;
+	/** Set while something else than the player's settings decides (the soak pilot). */
+	TOptional<EETMDifficulty> DifficultyOverride;
+
 private:
 	void SetStage(EETMFlowStage NewStage);
 	void BeginTransition(EETMFlowStage Target, int32 TargetLevel);
@@ -92,6 +98,8 @@ private:
 
 	UFUNCTION() void HandleShot(const FCannonShot& Shot);
 	UFUNCTION() void HandleBraceAbsorbed(float Absorbed, float Passed);
+	/** Difficulty can change mid-level: the run then counts as the easiest one it was played on. */
+	UFUNCTION() void HandleSettingsChanged(const FETMSettings& Settings);
 	UFUNCTION() void HandleRetry(const FMissionCheckpoint& Checkpoint);
 
 	enum class EFade : uint8 { None, Out, Loading, In };

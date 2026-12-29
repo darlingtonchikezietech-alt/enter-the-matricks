@@ -1,4 +1,5 @@
 #include "Weapons/ETMMissile.h"
+#include "Settings/PlayOptions.h"
 #include "Weapons/MissileModel.h"
 #include "Weapons/CannonComponent.h"
 #include "Enemies/Base/EnemyBase.h"
@@ -151,7 +152,7 @@ void AETMMissile::Detonate(const FVector& Location, const FHitResult* Hit)
 	// enemy death burst (P-35), and a low boom. The trail stays to fade out, then the missile removes itself.
 	AEnemyDeathBurst::SpawnBurst(GetWorld(), Location, 2.f * SplashRadiusCm, FLinearColor(1.f, 0.45f, 0.1f));
 	AEnemyDeathBurst::SpawnBurst(GetWorld(), Location, SplashRadiusCm, FLinearColor(1.f, 0.9f, 0.7f));
-	if (BlastSound) UGameplayStatics::PlaySoundAtLocation(this, BlastSound, Location, 0.45f, 1.f); // five can land together
+	UETMPlayOptions::PlaySoundAt(this, BlastSound, Location, 0.45f, 1.f); // five can land together
 	OnDetonated.Broadcast(this, Location);
 	Body->SetVisibility(false);
 	SetLifeSpan(TrailLifeSeconds + 0.05f);

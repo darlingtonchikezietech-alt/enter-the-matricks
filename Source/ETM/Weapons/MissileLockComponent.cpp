@@ -38,12 +38,16 @@ bool UMissileLockComponent::IsInView(const AEnemyBase* Enemy, const FVector& Fro
 
 AEnemyBase* UMissileLockComponent::FindAimedEnemy() const
 {
-	UWorld* World = GetWorld();
-	if (!World || !Cannon) return nullptr;
+	return Cannon ? FindEnemyAlong(Cannon->GetMuzzleLocation(), Cannon->GetBarrelDirection(), AimConeDeg) : nullptr;
+}
 
-	const FVector Muzzle = Cannon->GetMuzzleLocation();
-	const FVector Barrel = Cannon->GetBarrelDirection().GetSafeNormal();
-	const float CosCone = FMath::Cos(FMath::DegreesToRadians(AimConeDeg));
+AEnemyBase* UMissileLockComponent::FindEnemyAlong(const FVector& Muzzle, const FVector& Direction, float ConeDeg) const
+{
+	UWorld* World = GetWorld();
+	if (!World) return nullptr;
+
+	const FVector Barrel = Direction.GetSafeNormal();
+	const float CosCone = FMath::Cos(FMath::DegreesToRadians(ConeDeg));
 
 	AEnemyBase* Best = nullptr;
 	float BestCos = CosCone;

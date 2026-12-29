@@ -19,7 +19,7 @@ enum class EETMDifficulty : uint8
 	Veteran,
 };
 
-/** Bible section 11 options. The settings task (T-0037) gives them UI and behaviour; this is what is stored. */
+/** Bible section 11 options. Changed in Settings/SettingsMenu.h, read by the game through Settings/PlayOptions.h (T-0082). */
 USTRUCT(BlueprintType)
 struct FETMSettings
 {
@@ -40,6 +40,8 @@ struct FETMSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings") bool bToggleVent = false;
 	/** Swap which hand drives which cannon, where the runtime allows (bible section 11). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings") bool bSwapHands = false;
+	/** Raises (+) or lowers (-) the player in the seat, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings", meta = (ClampMin = "-25", ClampMax = "25")) float SeatHeightCm = 0.f;
 
 	/** Pulls every value back into its valid range (a hand-edited or damaged save cannot break the game). */
 	void Sanitize()
@@ -50,6 +52,7 @@ struct FETMSettings
 		MusicVolume = FMath::Clamp(MusicVolume, 0.f, 1.f);
 		SubtitleScale = FMath::Clamp(SubtitleScale, 0.5f, 2.f);
 		AimSmoothing = FMath::Clamp(AimSmoothing, 0.f, 1.f);
+		SeatHeightCm = FMath::Clamp(SeatHeightCm, -25.f, 25.f);
 		if (static_cast<uint8>(Difficulty) > static_cast<uint8>(EETMDifficulty::Veteran)) Difficulty = EETMDifficulty::Standard;
 	}
 };

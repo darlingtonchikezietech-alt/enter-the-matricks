@@ -47,6 +47,13 @@ enum class ERigPauseMenuAction : uint8
 	Recenter,
 	/** B or Y: Forward re-anchor (P-11). */
 	ForwardReAnchor,
-	/** Either thumbstick click: leave for the main menu. The panel asks for a second click (T-0075). */
+	/** Right thumbstick click: leave for the main menu. The panel asks for a second click (T-0075). */
 	MainMenu,
+	/** Left thumbstick click: open the settings, or go back from them (T-0082). */
+	Settings,
+	/** While the settings are open: X or A moves down a row, Y or B up, the left trigger lowers a value, the right raises it. */
+	SettingsDown,
+	SettingsUp,
+	SettingsLess,
+	SettingsMore,
 };

@@ -18,12 +18,16 @@
 #if !UE_BUILD_SHIPPING
 static FAutoConsoleCommandWithWorldAndArgs GSoakCommand(
 	TEXT("ETM.Soak"),
-	TEXT("ETM.Soak 1: the game plays itself on a loop for performance runs. ETM.Soak 0: stop."),
+	TEXT("ETM.Soak 1 [Assisted|Veteran]: the game plays itself on a loop for performance runs. ETM.Soak 0: stop."),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		UGameInstance* Instance = World ? World->GetGameInstance() : nullptr;
 		UETMSoakPilotSubsystem* Pilot = Instance ? Instance->GetSubsystem<UETMSoakPilotSubsystem>() : nullptr;
-		if (Pilot) Pilot->SetActive(Args.Num() == 0 || Args[0] != TEXT("0"));
+		if (!Pilot) return;
+		const FString Difficulty = Args.Num() > 1 ? Args[1] : FString();
+		Pilot->PilotSettings.Difficulty = Difficulty == TEXT("Assisted") ? EETMDifficulty::Assisted
+			: Difficulty == TEXT("Veteran") ? EETMDifficulty::Veteran : EETMDifficulty::Standard;
+		Pilot->SetActive(Args.Num() == 0 || Args[0] != TEXT("0"));
 	}));
 #endif
 
@@ -44,10 +48,12 @@ void UETMSoakPilotSubsystem::SetActive(bool bInActive)
 	if (bActive)
 	{
 		StageSeconds = 0.f;
+		SettingsWorld.Reset();
 		if (Flow)
 		{
 			SetAsideStore = Flow->Store;
 			Flow->Store = nullptr; // the pilot's scores are not the player's
+			Flow->DifficultyOverride = PilotSettings.Difficulty;
 			LastStage = Flow->GetStage();
 		}
 		TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float DeltaSeconds)
@@ -60,6 +66,8 @@ void UETMSoakPilotSubsystem::SetActive(bool bInActive)
 	}
 	FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
 	if (Flow && SetAsideStore) Flow->Store = SetAsideStore;
+	if (Flow) Flow->DifficultyOverride.Reset();
+	if (SetAsideStore) SetAsideStore->ApplySettings(World);
 	SetAsideStore = nullptr;
 	Release(World);
 }
@@ -79,6 +87,11 @@ void UETMSoakPilotSubsystem::Release(UWorld* World) const
 void UETMSoakPilotSubsystem::Advance(UWorld* World, UETMCampaignFlow* Flow, float DeltaSeconds)
 {
 	if (!World || !Flow) return;
+	if (SettingsWorld != World && World->HasBegunPlay())
+	{
+		SettingsWorld = World;
+		UETMSaveStore::ApplySettingsTo(World, PilotSettings);
+	}
 	if (UETMInterruptionSubsystem* Pause = World->GetSubsystem<UETMInterruptionSubsystem>())
 	{
 		Pause->bWatchTracking = false; // the controllers are lying on a desk

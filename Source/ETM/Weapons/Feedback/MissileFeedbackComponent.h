@@ -83,6 +83,8 @@ private:
 	void Build();
 	void Bind();
 	void PlayHaptic(float Amplitude, float Duration);
+	/** The hand that feels this cannon: the other one while the hands are swapped. */
+	bool IsInLeftHand() const;
 	void StopHaptic();
 	void PlaySound(USoundBase* Sound, const FVector& Location, float Volume, float Pitch) const;
 	void WakeUp();

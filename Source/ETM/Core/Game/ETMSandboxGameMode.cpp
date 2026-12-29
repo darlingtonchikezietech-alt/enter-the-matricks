@@ -14,6 +14,7 @@
 #include "Objectives/MissionStateSubsystem.h"
 #include "Player/XRSeatedRigPawn.h"
 #include "Save/ETMSaveStore.h"
+#include "Settings/PlayOptions.h"
 #include "ETM.h"
 #include "Components/LightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -338,6 +339,11 @@ void AETMSandboxGameMode::StartEncounter(const TArray<FEncounterPhase>& Phases)
 {
 	if (!Director) return;
 	Director->Phases = Phases;
+	// From the flow, not the play options: those reach the world only once it has begun play.
+	if (Flow) ETMDifficulty::ApplyToSchedule(Director->Phases, Flow->GetDifficulty());
+	int32 Enemies = 0;
+	for (const FEncounterPhase& P : Director->Phases) for (const FEncounterSpawnGroup& G : P.Groups) Enemies += G.Count;
+	UE_LOG(LogETM, Display, TEXT("Encounter: %d enemies on %s"), Enemies, *UEnum::GetValueAsString(Flow ? Flow->GetDifficulty() : EETMDifficulty::Standard));
 	if (UMissionStateSubsystem* Mission = GetWorld()->GetSubsystem<UMissionStateSubsystem>())
 	{
 		Mission->OnMissionFailed.AddUniqueDynamic(this, &AETMSandboxGameMode::HandleMissionFailed);
@@ -383,7 +389,7 @@ void AETMSandboxGameMode::PlaceBoss()
 	}
 	if (!Boss) return;
 	Boss->Target = FindRigPawn();
-	Boss->bAssisted = Flow && Flow->Store && Flow->Store->GetSettings().Difficulty == EETMDifficulty::Assisted;
+	Boss->bAssisted = Flow && Flow->GetDifficulty() == EETMDifficulty::Assisted;
 	Boss->SetDirector(Director);
 }
 
@@ -398,12 +404,7 @@ TArray<FEncounterPhase> AETMSandboxGameMode::MakeLevelPhases(int32 LevelIndex)
 
 void AETMSandboxGameMode::ShowPanel(EETMFlowStage Stage)
 {
-	if (Panel)
-	{
-		Panel->Destroy();
-		Panel = nullptr;
-	}
-
+	bInSettings = false;
 	FText Title;
 	FString Body;
 	TArray<FETMMenuButton> Buttons;
@@ -422,6 +423,7 @@ void AETMSandboxGameMode::ShowPanel(EETMFlowStage Stage)
 		Body = TEXT("RIG-6 online. Haven Nine is evacuating.\nAim a cannon at a button and fire.");
 		Button(TEXT("Start"), LOCTEXT("Start", "START CAMPAIGN"));
 		Button(TEXT("Practice"), LOCTEXT("Practice", "PRACTICE RANGE"));
+		Button(TEXT("Settings"), LOCTEXT("Settings", "SETTINGS"));
 		break;
 	case EETMFlowStage::LevelResults:
 	{
@@ -465,17 +467,75 @@ void AETMSandboxGameMode::ShowPanel(EETMFlowStage Stage)
 		return;
 	}
 
+	if (SpawnPanel(At)) Panel->Setup(Title, Body, Buttons);
+}
+
+AETMMenuPanel* AETMSandboxGameMode::SpawnPanel(const FVector& At)
+{
+	if (Panel)
+	{
+		Panel->Destroy();
+		Panel = nullptr;
+	}
 	// In the rig's frame, rotated to face it (the panel's +X points back at the player).
 	FTransform RigFrame = FTransform::Identity;
 	if (const APawn* Rig = FindRigPawn()) RigFrame = FTransform(FRotator(0.f, Rig->GetActorRotation().Yaw, 0.f), Rig->GetActorLocation());
 	Panel = SpawnSandboxActor<AETMMenuPanel>(RigFrame.TransformPosition(At), RigFrame.Rotator() + FRotator(0.f, 180.f, 0.f));
+	if (Panel) Panel->OnButtonPressed.AddUniqueDynamic(this, &AETMSandboxGameMode::HandlePanelButton);
+	return Panel;
+}
+
+void AETMSandboxGameMode::ShowSettings()
+{
 	if (!Panel) return;
-	Panel->Setup(Title, Body, Buttons);
-	Panel->OnButtonPressed.AddUniqueDynamic(this, &AETMSandboxGameMode::HandlePanelButton);
+	TArray<FETMMenuRow> Rows;
+	for (const FETMSettingsMenu::EOption Option : SettingsMenu.GetPage().Options)
+	{
+		FETMMenuRow& Row = Rows.AddDefaulted_GetRef();
+		Row.Id = FString::FromInt(static_cast<int32>(Option));
+		Row.Text = FETMSettingsMenu::GetLabel(Option);
+		const FString Value = SettingsMenu.GetValue(Option);
+		if (!Value.IsEmpty()) Row.Text += TEXT(": ") + Value;
+	}
+	TArray<FETMMenuButton> Buttons;
+	Buttons.Add({ TEXT("SettingsBack"), LOCTEXT("SettingsBack", "BACK") });
+	Buttons.Add({ TEXT("SettingsPage"), LOCTEXT("SettingsPage", "NEXT PAGE") });
+	Panel->SetupRows(FText::FromString(SettingsMenu.GetTitle()), Rows, Buttons);
+}
+
+void AETMSandboxGameMode::PressSettingsButton(FName ButtonId)
+{
+	bool bBack = false;
+	if (ButtonId == TEXT("Settings"))
+	{
+		SettingsMenu.Open(GetWorld(), Flow ? Flow->Store : nullptr);
+		bInSettings = true;
+	}
+	else if (ButtonId == TEXT("SettingsBack")) bBack = true;
+	else if (ButtonId == TEXT("SettingsPage")) SettingsMenu.NextPage();
+	else
+	{
+		FString Id, Side;
+		if (!ButtonId.ToString().Split(TEXT("."), &Id, &Side)) return;
+		SettingsMenu.Change(static_cast<FETMSettingsMenu::EOption>(FCString::Atoi(*Id)), Side == TEXT("Less") ? -1 : 1);
+	}
+	// Redrawn next frame: the shot that pressed the button is still being resolved against it.
+	GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, bBack]
+	{
+		if (!bInSettings || !Panel) return; // left the title meanwhile
+		if (bBack) { ShowPanel(EETMFlowStage::Title); return; }
+		Panel->ArmDelay = 0.4f; // a held trigger keeps stepping the value
+		ShowSettings();
+	}));
 }
 
 void AETMSandboxGameMode::HandlePanelButton(FName ButtonId)
 {
+	if (bInSettings || ButtonId == TEXT("Settings"))
+	{
+		PressSettingsButton(ButtonId);
+		return;
+	}
 	if (!Flow) return;
 	if (ButtonId == TEXT("Start")) Flow->StartCampaign();
 	else if (ButtonId == TEXT("Practice")) Flow->StartPractice();

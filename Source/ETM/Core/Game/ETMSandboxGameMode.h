@@ -32,6 +32,7 @@
 #include "Encounters/EncounterTypes.h"
 #include "Enemies/Base/EnemyBase.h" // FEncounterSpawnGroup holds a TSubclassOf<AEnemyBase>
 #include "Objectives/MissionTypes.h"
+#include "Settings/SettingsMenu.h"
 #include "ETMSandboxGameMode.generated.h"
 
 class ADirectionalLight;
@@ -81,6 +82,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") ALevel2Signal* GetLevel2() const { return Level2; }
 	/** The menu or results panel on show, if any. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") AETMMenuPanel* GetPanel() const { return Panel; }
+	/** The options list the title panel shows after SETTINGS. */
+	FETMSettingsMenu& GetSettingsMenu() { return SettingsMenu; }
 	/** Light intensity after the fade is applied. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") float GetCurrentLightIntensity() const;
 	/** Everything the range spawned, for tests and for cleaning up. */
@@ -115,6 +118,10 @@ private:
 	/** Parks the boss named by the schedule's boss phase at the centre entrance; the director wakes it. */
 	void PlaceBoss();
 	void ShowPanel(EETMFlowStage Stage);
+	/** The settings pages on the title panel (T-0082). */
+	void ShowSettings();
+	void PressSettingsButton(FName ButtonId);
+	AETMMenuPanel* SpawnPanel(const FVector& At);
 	APawn* FindRigPawn() const;
 	/** Puts the rig at the range's origin on its mount (RigBaseHeight), facing down the centre lane. */
 	void PlaceRigOnRange(APawn* Rig) const;
@@ -136,6 +143,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> SandboxActors;
 	FTimerHandle RetryTimer;
 	FTransform RigMount = FTransform::Identity;
+	FETMSettingsMenu SettingsMenu;
+	bool bInSettings = false;
 	bool bBuilt = false;
 	bool bArena = false;
 };

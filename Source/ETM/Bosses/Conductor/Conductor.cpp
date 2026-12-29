@@ -1,4 +1,5 @@
 #include "Bosses/Conductor/Conductor.h"
+#include "Settings/PlayOptions.h"
 #include "Bosses/Conductor/ConductorEffectsComponent.h"
 #include "Encounters/EncounterDirector.h"
 #include "Enemies/Archetypes/EnemyPlaceholderMesh.h"
@@ -214,9 +215,9 @@ void AConductor::HandlePartBroken(const FEnemyPart& Part)
 
 void AConductor::OpenCore()
 {
-	CoreOpenRemaining = CoreWindow;
+	CoreOpenRemaining = CoreWindow * UETMPlayOptions::RecoveryScale(this);
 	++CoreExposureCount;
-	SetExposed(CorePart, true, CoreWindow);
+	SetExposed(CorePart, true, CoreOpenRemaining);
 }
 
 void AConductor::UpdateNodes(float DeltaSeconds)
@@ -254,7 +255,7 @@ void AConductor::UpdateSweep(float DeltaSeconds)
 	if (PairsBroken >= PairCount)
 	{
 		ResetPart(EmitterPart);
-		SetExposed(EmitterPart, true, SweepWarningSeconds); // P-06
+		SetExposed(EmitterPart, true, SweepWarningSeconds * UETMPlayOptions::WarningScale(this)); // P-06
 	}
 }
 

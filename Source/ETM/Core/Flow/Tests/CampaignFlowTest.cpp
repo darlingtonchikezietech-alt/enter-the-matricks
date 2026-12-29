@@ -220,7 +220,7 @@ bool FETMFlowSandboxTest::RunTest(const FString&)
 		TestNotNull(TEXT("Title panel"), Panel);
 		if (!Panel) return false;
 		TestEqual(TEXT("Title"), Panel->GetTitleString(), FString(TEXT("ENTER THE MATRICKS")));
-		TestEqual(TEXT("Two buttons"), Panel->GetButtonIds(), TArray<FName>{ TEXT("Start"), TEXT("Practice") });
+		TestEqual(TEXT("Three buttons"), Panel->GetButtonIds(), TArray<FName>{ TEXT("Start"), TEXT("Practice"), TEXT("Settings") });
 		TestNull(TEXT("No objective on the title"), Mode->GetSandboxObjective());
 		TestTrue(TEXT("No encounter on the title"), !Mode->GetSandboxDirector() || Mode->GetSandboxDirector()->GetState() != EEncounterState::Running);
 		const float Distance = FVector::Dist(Panel->GetActorLocation(), Rig->GetActorTransform().TransformPosition(Rig->DesignEyeLocation));

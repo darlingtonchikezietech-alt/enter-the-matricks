@@ -1,7 +1,8 @@
 // UETMSoakPilotSubsystem: plays the campaign by itself, over and over, for performance and soak runs (T-0024).
 // Bible section 14 asks for a 30-minute repeated-combat soak on the headset; this makes every run the same kind
 // of combat without anyone wearing it. Off unless asked for, and the command is not in Shipping builds:
-//   ETM.Soak 1   start     ETM.Soak 0   stop
+//   ETM.Soak 1   start     ETM.Soak 1 Assisted|Veteran   start on that difficulty     ETM.Soak 0   stop
+// It always plays with default settings, whatever the player has chosen.
 // Tools/Perf/perf_capture.py sends these. While on it goes through the real input path (triggers, grips, B/Y) and
 // the real flow, aims at live enemies, ignores controller tracking, and keeps results out of the player's save.
 // It does not change damage, health or spawns, so it can lose; the level then retries as it does for a player.
@@ -12,6 +13,7 @@
 #include "Containers/Ticker.h"
 #include "Input/RigInputModel.h"
 #include "Core/Flow/CampaignFlowTypes.h"
+#include "Save/SaveTypes.h"
 #include "SoakPilotSubsystem.generated.h"
 
 class AEnemyBase;
@@ -33,6 +35,9 @@ public:
 	/** One step. The ticker calls it every frame while active; tests may too. */
 	void Advance(UWorld* World, UETMCampaignFlow* Flow, float DeltaSeconds);
 
+	/** What the pilot plays with. */
+	FETMSettings PilotSettings;
+
 	int32 GetLevelsFinished() const { return LevelsFinished; }
 	/** The enemy this arm should shoot: live and hittable now, nearest to where the cannon already points. */
 	static AEnemyBase* PickTarget(const UWorld* World, const UCannonComponent* Cannon);
@@ -49,6 +54,7 @@ private:
 	FTSTicker::FDelegateHandle TickHandle;
 	/** The player's save, set aside while the pilot plays. */
 	UPROPERTY(Transient) TObjectPtr<UETMSaveStore> SetAsideStore;
+	TWeakObjectPtr<UWorld> SettingsWorld;
 	EETMFlowStage LastStage = EETMFlowStage::Title;
 	float StageSeconds = 0.f;
 	float SinceMissile = 0.f;

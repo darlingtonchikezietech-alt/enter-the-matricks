@@ -121,6 +121,13 @@ namespace ETMInput
 		const FRigVentStats& GetStats(ERigControlScheme ForScheme) const { return Stats[static_cast<int32>(ForScheme)]; }
 		void ResetStats() { Stats[0] = Stats[1] = FRigVentStats(); }
 
+		/** Toggle-to-vent (bible section 11): one press opens the vent, the next closes it, and firing closes it too. */
+		bool bToggleVent = false;
+		/** Each hand works the other side's cannon and missile pod. */
+		bool bSwapHands = false;
+		/** The settings are open on the pause panel, so the buttons move through them instead (T-0082). */
+		bool bPauseSettingsOpen = false;
+
 		/**
 		 * One frame while the world is paused (T-0059). Nothing reaches the rig: vents close, triggers drop and
 		 * no statistics run. Button history keeps up, so a button held through the pause does not fire on resume.
@@ -133,22 +140,32 @@ namespace ETMInput
 			Gates[0] = Gates[1] = FGripGate();
 			Triggers[0] = Triggers[1] = FTriggerLatch();
 
+			bVentLatched[0] = bVentLatched[1] = false;
+			bPrevVentInput[0] = bPrevVentInput[1] = true;
+
 			const bool bTrigger = FMath::Max(In.LeftTrigger, In.RightTrigger) >= (bPrevPauseTrigger ? Tuning.TriggerRelease : Tuning.TriggerPress);
 			const bool bPrimary = In.bLeftPrimary || In.bRightPrimary;
 			const bool bSecondary = In.bLeftSecondary || In.bRightSecondary;
-			const bool bStick = In.bLeftStickClick || In.bRightStickClick;
 
 			ERigPauseMenuAction Action = ERigPauseMenuAction::None;
-			if (bTrigger && !bPrevPauseTrigger) Action = ERigPauseMenuAction::Resume;
+			if (In.bLeftStickClick && !bPrevPauseStick[0]) Action = ERigPauseMenuAction::Settings;
+			else if (bPauseSettingsOpen)
+			{
+				if (bTrigger && !bPrevPauseTrigger) Action = In.LeftTrigger > In.RightTrigger ? ERigPauseMenuAction::SettingsLess : ERigPauseMenuAction::SettingsMore;
+				else if (bPrimary && !bPrevPausePrimary) Action = ERigPauseMenuAction::SettingsDown;
+				else if (bSecondary && !bPrevPauseSecondary) Action = ERigPauseMenuAction::SettingsUp;
+			}
+			else if (bTrigger && !bPrevPauseTrigger) Action = ERigPauseMenuAction::Resume;
 			else if (bPrimary && !bPrevPausePrimary) Action = ERigPauseMenuAction::Recenter;
 			else if (bSecondary && !bPrevPauseSecondary) Action = ERigPauseMenuAction::ForwardReAnchor;
-			else if (bStick && !bPrevPauseStick) Action = ERigPauseMenuAction::MainMenu;
+			else if (In.bRightStickClick && !bPrevPauseStick[1]) Action = ERigPauseMenuAction::MainMenu;
 			bMenuPressed = In.bMenu && !bPrevMenu;
 
 			bPrevPauseTrigger = bTrigger;
 			bPrevPausePrimary = bPrimary;
 			bPrevPauseSecondary = bSecondary;
-			bPrevPauseStick = bStick;
+			bPrevPauseStick[0] = In.bLeftStickClick;
+			bPrevPauseStick[1] = In.bRightStickClick;
 			bPrevBrace = IsBraceDown(In);
 			bPrevConfirm = bSecondary;
 			bPrevSecondary[0] = In.bLeftSecondary;
@@ -160,12 +177,13 @@ namespace ETMInput
 		/** Call when the world pauses: anything already held must be released before it counts on the panel. */
 		void BeginPause()
 		{
-			bPrevPauseTrigger = bPrevPausePrimary = bPrevPauseSecondary = bPrevPauseStick = true;
+			bPrevPauseTrigger = bPrevPausePrimary = bPrevPauseSecondary = bPrevPauseStick[0] = bPrevPauseStick[1] = true;
 		}
 
 		/** Advances one frame and returns the commands for it. */
-		FCommands Step(const FRawInput& In, float Dt)
+		FCommands Step(const FRawInput& Hands, float Dt)
 		{
+			const FRawInput In = bSwapHands ? Swapped(Hands) : Hands;
 			FCommands Out;
 			FRigVentStats& S = Stats[static_cast<int32>(Scheme)];
 			S.PlaySeconds += Dt;
@@ -187,6 +205,17 @@ namespace ETMInput
 			{
 				Out.bVentLeft = In.bLeftPrimary;
 				Out.bVentRight = In.bRightPrimary;
+			}
+			if (bToggleVent)
+			{
+				const bool bInput[2] = { Scheme == ERigControlScheme::GripVent ? Gates[0].bOpen : In.bLeftPrimary,
+					Scheme == ERigControlScheme::GripVent ? Gates[1].bOpen : In.bRightPrimary };
+				Out.bVentLeft = StepVentLatch(0, bInput[0], Out.bFireLeft);
+				Out.bVentRight = StepVentLatch(1, bInput[1], Out.bFireRight);
+			}
+			else
+			{
+				bVentLatched[0] = bVentLatched[1] = false;
 			}
 			bBrace = IsBraceDown(In);
 
@@ -214,6 +243,25 @@ namespace ETMInput
 		}
 
 	private:
+		static FRawInput Swapped(const FRawInput& In)
+		{
+			FRawInput Out = In;
+			::Swap(Out.LeftTrigger, Out.RightTrigger);
+			::Swap(Out.LeftGrip, Out.RightGrip);
+			::Swap(Out.bLeftPrimary, Out.bRightPrimary);
+			::Swap(Out.bLeftSecondary, Out.bRightSecondary);
+			::Swap(Out.bLeftStickClick, Out.bRightStickClick);
+			return Out;
+		}
+
+		bool StepVentLatch(int32 Hand, bool bInput, bool bFiring)
+		{
+			if (bInput && !bPrevVentInput[Hand]) bVentLatched[Hand] = !bVentLatched[Hand];
+			bPrevVentInput[Hand] = bInput;
+			if (bFiring) bVentLatched[Hand] = false; // the trigger wins, as with a held grip (T-0072)
+			return bVentLatched[Hand];
+		}
+
 		bool IsBraceDown(const FRawInput& In) const
 		{
 			return Scheme == ERigControlScheme::GripVent ? (In.bLeftPrimary || In.bRightPrimary) : (In.bLeftStickClick || In.bRightStickClick);
@@ -270,6 +318,8 @@ namespace ETMInput
 		bool bPrevPauseTrigger = true;
 		bool bPrevPausePrimary = true;
 		bool bPrevPauseSecondary = true;
-		bool bPrevPauseStick = true;
+		bool bPrevPauseStick[2] = { true, true };
+		bool bVentLatched[2] = { false, false };
+		bool bPrevVentInput[2] = { false, false };
 	};
 }

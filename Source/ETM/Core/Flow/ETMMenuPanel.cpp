@@ -18,6 +18,14 @@ namespace
 	constexpr float ButtonHeight = 16.f;
 	constexpr float ButtonGap = 14.f;
 
+	// Settings rows: "-" on the player's left, "+" on the right, the option between them.
+	constexpr int32 MaxOptionRows = 6;
+	constexpr float OptionTopZ = 40.f;
+	constexpr float OptionPitch = 16.f;
+	constexpr float OptionButtonY = 58.f;
+	constexpr float OptionButtonWidth = 18.f;
+	constexpr float OptionButtonHeight = 12.f;
+
 	UTextRenderComponent* MakeText(AActor* Owner, USceneComponent* Parent, float Size, const FColor& Color, UMaterialInterface* Material)
 	{
 		UTextRenderComponent* Text = NewObject<UTextRenderComponent>(Owner);
@@ -66,57 +74,94 @@ AETMMenuPanel::AETMMenuPanel()
 	if (TextMaterial) BodyText->SetTextMaterial(TextMaterial);
 }
 
-void AETMMenuPanel::Setup(const FText& Title, const FString& Body, const TArray<FETMMenuButton>& Buttons)
+void AETMMenuPanel::Clear(const FText& Title, float TitleHeight, const FString& Body)
 {
 	TitleText->SetText(Title);
+	TitleText->SetRelativeLocation(FVector(0.f, 0.f, TitleHeight));
 	TitleString = Title.ToString();
 	BodyString = Body;
-	BodyText->SetText(FText::FromString(Body.Replace(TEXT("\n"), TEXT("<br>"))));
-	TArray<FString> Lines;
-	Body.ParseIntoArray(Lines, TEXT("\n"), false);
-	BodyText->SetRelativeLocation(FVector(0.f, 0.f, BodyTopZ));
 
 	for (UActorComponent* Part : ButtonParts) if (Part) Part->DestroyComponent();
 	ButtonParts.Reset();
 	ButtonBoxes.Reset();
 	ButtonIds.Reset();
+}
+
+void AETMMenuPanel::Setup(const FText& Title, const FString& Body, const TArray<FETMMenuButton>& Buttons)
+{
+	Clear(Title, TitleZ, Body);
+	BodyText->SetText(FText::FromString(Body.Replace(TEXT("\n"), TEXT("<br>"))));
+	TArray<FString> Lines;
+	Body.ParseIntoArray(Lines, TEXT("\n"), false);
+	BodyText->SetRelativeLocation(FVector(0.f, 0.f, BodyTopZ));
 
 	// Buttons in one row under the body text.
-	const float RowZ = BodyTopZ - FMath::Max(1, Lines.Num()) * BodyLineHeight - ButtonHeight;
+	AddButtonRow(Buttons, BodyTopZ - FMath::Max(1, Lines.Num()) * BodyLineHeight - ButtonHeight);
+	Arm();
+}
+
+void AETMMenuPanel::SetupRows(const FText& Title, const TArray<FETMMenuRow>& Rows, const TArray<FETMMenuButton>& Buttons)
+{
+	TArray<FString> Lines;
+	for (const FETMMenuRow& Row : Rows) Lines.Add(Row.Text);
+	Clear(Title, OptionTopZ + OptionPitch + 2.f, FString::Join(Lines, TEXT("\n")));
+	BodyText->SetText(FText::GetEmpty());
+
+	for (int32 i = 0; i < Rows.Num(); ++i)
+	{
+		const float Z = OptionTopZ - i * OptionPitch;
+		AddButton(FName(*(Rows[i].Id + TEXT(".Less"))), FText::FromString(TEXT("-")), FVector(0.f, OptionButtonY, Z), OptionButtonWidth, OptionButtonHeight, 10.f);
+		AddButton(FName(*(Rows[i].Id + TEXT(".More"))), FText::FromString(TEXT("+")), FVector(0.f, -OptionButtonY, Z), OptionButtonWidth, OptionButtonHeight, 10.f);
+		UTextRenderComponent* Label = MakeText(this, Root, 5.5f, FColor(220, 235, 245), TextMaterial);
+		Label->SetRelativeLocation(FVector(0.f, 0.f, Z));
+		Label->SetText(FText::FromString(Rows[i].Text));
+		ButtonParts.Add(Label);
+	}
+	AddButtonRow(Buttons, OptionTopZ - MaxOptionRows * OptionPitch - 2.f); // always in the same place, whatever the page holds
+	Arm();
+}
+
+void AETMMenuPanel::AddButtonRow(const TArray<FETMMenuButton>& Buttons, float RowZ)
+{
 	const float RowWidth = Buttons.Num() * ButtonWidth + FMath::Max(0, Buttons.Num() - 1) * ButtonGap;
-	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	for (int32 i = 0; i < Buttons.Num(); ++i)
 	{
 		// +Y is the player's left, so the first button gets the largest Y.
 		const float Y = RowWidth * 0.5f - ButtonWidth * 0.5f - i * (ButtonWidth + ButtonGap);
-		const FVector At(0.f, Y, RowZ);
-
-		UBoxComponent* Box = NewObject<UBoxComponent>(this);
-		Box->SetupAttachment(Root);
-		Box->SetRelativeLocation(At);
-		Box->SetBoxExtent(FVector(3.f, ButtonWidth * 0.5f, ButtonHeight * 0.5f));
-		Box->SetCollisionProfileName(TEXT("BlockAll"));
-		Box->ComponentTags.Add(Buttons[i].Id);
-		Box->RegisterComponent();
-
-		UStaticMeshComponent* Plate = NewObject<UStaticMeshComponent>(this);
-		Plate->SetupAttachment(Box);
-		Plate->SetStaticMesh(Cube);
-		Plate->SetRelativeLocation(FVector(-1.f, 0.f, 0.f));
-		Plate->SetRelativeScale3D(FVector(2.f, ButtonWidth, ButtonHeight) / 100.f);
-		Plate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Plate->SetCastShadow(false);
-		Plate->RegisterComponent();
-
-		UTextRenderComponent* Label = MakeText(this, Box, 6.f, FColor(15, 25, 35), TextMaterial);
-		Label->SetRelativeLocation(FVector(3.5f, 0.f, 0.f));
-		Label->SetText(Buttons[i].Label);
-
-		ButtonBoxes.Add(Box);
-		ButtonParts.Append({ Box, Plate, Label });
-		ButtonIds.Add(Buttons[i].Id);
+		AddButton(Buttons[i].Id, Buttons[i].Label, FVector(0.f, Y, RowZ), ButtonWidth, ButtonHeight, 6.f);
 	}
+}
 
+void AETMMenuPanel::AddButton(FName Id, const FText& Label, const FVector& At, float Width, float Height, float TextSize)
+{
+	UBoxComponent* Box = NewObject<UBoxComponent>(this);
+	Box->SetupAttachment(Root);
+	Box->SetRelativeLocation(At);
+	Box->SetBoxExtent(FVector(3.f, Width * 0.5f, Height * 0.5f));
+	Box->SetCollisionProfileName(TEXT("BlockAll"));
+	Box->ComponentTags.Add(Id);
+	Box->RegisterComponent();
+
+	UStaticMeshComponent* Plate = NewObject<UStaticMeshComponent>(this);
+	Plate->SetupAttachment(Box);
+	Plate->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	Plate->SetRelativeLocation(FVector(-1.f, 0.f, 0.f));
+	Plate->SetRelativeScale3D(FVector(2.f, Width, Height) / 100.f);
+	Plate->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Plate->SetCastShadow(false);
+	Plate->RegisterComponent();
+
+	UTextRenderComponent* Text = MakeText(this, Box, TextSize, FColor(15, 25, 35), TextMaterial);
+	Text->SetRelativeLocation(FVector(3.5f, 0.f, 0.f));
+	Text->SetText(Label);
+
+	ButtonBoxes.Add(Box);
+	ButtonParts.Append({ Box, Plate, Text });
+	ButtonIds.Add(Id);
+}
+
+void AETMMenuPanel::Arm()
+{
 	bPressed = false;
 	ArmedAt = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + ArmDelay;
 }

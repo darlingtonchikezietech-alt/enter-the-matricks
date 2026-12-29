@@ -1,4 +1,5 @@
 #include "Enemies/Base/EnemyDeathBurst.h"
+#include "Settings/PlayOptions.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -65,7 +66,7 @@ void AEnemyDeathBurst::Setup(float InSize, const FLinearColor& Color, float MaxS
 	if (GBurstMaterial)
 	{
 		Material = UMaterialInstanceDynamic::Create(GBurstMaterial, this);
-		Material->SetVectorParameterValue(TEXT("Color"), Color * 3.f); // over 1 so it reads as light
+		Material->SetVectorParameterValue(TEXT("Color"), Color * (UETMPlayOptions::Get(this).bReducedFlash ? 0.8f : 3.f)); // over 1 so it reads as light
 	}
 	Flash = MakePiece(this, GBurstSphere, Material);
 	Flash->SetRelativeScale3D(FVector(0.01f));
