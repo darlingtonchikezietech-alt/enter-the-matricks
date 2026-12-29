@@ -109,6 +109,8 @@ private:
 	/** Difficulty can change mid-level: the run then counts as the easiest one it was played on. */
 	UFUNCTION() void HandleSettingsChanged(const FETMSettings& Settings);
 	UFUNCTION() void HandleRetry(const FMissionCheckpoint& Checkpoint);
+	/** Remembers what the run had earned, so a retry cannot earn the same points twice. */
+	UFUNCTION() void HandleCheckpoint(const FMissionCheckpoint& Checkpoint);
 
 	enum class EFade : uint8 { None, Out, Loading, In };
 
@@ -122,6 +124,8 @@ private:
 
 	UPROPERTY(Transient) TArray<FETMMissionResult> Results;
 	UPROPERTY(Transient) FETMMissionResult Run;
+	int32 WeakPointHitsAtCheckpoint = 0;
+	float DamagePreventedAtCheckpoint = 0.f;
 	UPROPERTY(Transient) TWeakObjectPtr<UWorld> RunWorld;
 	UPROPERTY(Transient) TWeakObjectPtr<AXRSeatedRigPawn> RunRig;
 	UPROPERTY(Transient) TWeakObjectPtr<UMissionStateSubsystem> RunMission;

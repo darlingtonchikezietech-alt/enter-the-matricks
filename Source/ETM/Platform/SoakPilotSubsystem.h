@@ -3,6 +3,7 @@
 // of combat without anyone wearing it. Off unless asked for, and the command is not in Shipping builds:
 //   ETM.Soak 1   start     ETM.Soak 1 Assisted|Veteran   start on that difficulty     ETM.Soak 0   stop
 //   ETM.Soak 1 Standard Continue   with a save of its own, so a run that is cut short is continued by the next one
+//   ETM.Soak 1 Standard Lose       loses once in every phase, by turns the rig and the objective, and retries
 // It always plays with default settings, whatever the player has chosen.
 // Tools/Perf/perf_capture.py sends these. While on it goes through the real input path (triggers, grips, B/Y) and
 // the real flow, aims at live enemies, ignores controller tracking, and keeps results out of the player's save.
@@ -40,6 +41,9 @@ public:
 	FETMSettings PilotSettings;
 	/** Play with the pilot's own save slots (ETM_Soak_*), and press CONTINUE when they hold a checkpoint (T-0083). */
 	bool bOwnSave = false;
+	/** Lose once in every phase, to prove that failure and retry work everywhere (T-0083). */
+	bool bLosing = false;
+	float LoseAfterSeconds = 4.f;
 
 	int32 GetLevelsFinished() const { return LevelsFinished; }
 	/** The enemy this arm should shoot: live and hittable now, nearest to where the cannon already points. */
@@ -52,6 +56,7 @@ public:
 private:
 	void PlayFlow(UETMCampaignFlow* Flow, float DeltaSeconds);
 	void PlayRig(UWorld* World, float DeltaSeconds);
+	void Lose(UWorld* World, float DeltaSeconds);
 	void Release(UWorld* World) const;
 
 	FTSTicker::FDelegateHandle TickHandle;
@@ -62,6 +67,10 @@ private:
 	EETMFlowStage LastStage = EETMFlowStage::Title;
 	float StageSeconds = 0.f;
 	float SinceMissile = 0.f;
+	/** Phases already lost in this level, and the time spent in the current one. */
+	TSet<int32> LostPhases;
+	int32 LosingPhase = INDEX_NONE;
+	float LosingSeconds = 0.f;
 	bool bVenting[2] = { false, false };
 	int32 LevelsFinished = 0;
 	bool bActive = false;

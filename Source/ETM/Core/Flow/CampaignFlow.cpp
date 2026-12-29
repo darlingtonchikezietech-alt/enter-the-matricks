@@ -164,6 +164,7 @@ void UETMCampaignFlow::BeginLevel(UWorld* World, AXRSeatedRigPawn* Rig)
 	DescribeRunTo(Store);
 	RunWorld = World;
 	RunRig = Rig;
+	HandleCheckpoint(FMissionCheckpoint()); // the level starts from one
 	RunStartTime = (World ? World->GetTimeSeconds() : 0.0) - Run.DurationSeconds;
 	bTracking = true;
 	if (Rig)
@@ -175,6 +176,7 @@ void UETMCampaignFlow::BeginLevel(UWorld* World, AXRSeatedRigPawn* Rig)
 	if (UMissionStateSubsystem* Mission = World ? World->GetSubsystem<UMissionStateSubsystem>() : nullptr)
 	{
 		Mission->OnRetryStarted.AddUniqueDynamic(this, &UETMCampaignFlow::HandleRetry);
+		Mission->OnCheckpointRecorded.AddUniqueDynamic(this, &UETMCampaignFlow::HandleCheckpoint);
 		RunMission = Mission;
 	}
 }
@@ -250,7 +252,11 @@ void UETMCampaignFlow::StopTracking()
 		if (Rig->RightCannon) Rig->RightCannon->OnFired.RemoveAll(this);
 		if (Rig->Defense) Rig->Defense->OnBraceAbsorbedDamage.RemoveAll(this);
 	}
-	if (UMissionStateSubsystem* Mission = RunMission.Get()) Mission->OnRetryStarted.RemoveAll(this);
+	if (UMissionStateSubsystem* Mission = RunMission.Get())
+	{
+		Mission->OnRetryStarted.RemoveAll(this);
+		Mission->OnCheckpointRecorded.RemoveAll(this);
+	}
 	RunRig.Reset();
 	RunMission.Reset();
 }
@@ -279,9 +285,18 @@ void UETMCampaignFlow::HandleSettingsChanged(const FETMSettings& Settings)
 	Run.Difficulty = FMath::Min(Run.Difficulty, Settings.Difficulty);
 }
 
+void UETMCampaignFlow::HandleCheckpoint(const FMissionCheckpoint& Checkpoint)
+{
+	WeakPointHitsAtCheckpoint = Run.WeakPointHits;
+	DamagePreventedAtCheckpoint = Run.DamagePrevented;
+}
+
 void UETMCampaignFlow::HandleRetry(const FMissionCheckpoint& Checkpoint)
 {
 	++Run.Retries;
+	// The lost attempt still counts for accuracy and time, but its points go.
+	Run.WeakPointHits = WeakPointHitsAtCheckpoint;
+	Run.DamagePrevented = DamagePreventedAtCheckpoint;
 	// Saved at once, so closing the game does not wipe a retry from the score.
 	if (Store && Store->HasSavedCheckpoint()) Store->SaveCheckpoint(Checkpoint, Store->GetSavedCheckpoint().MapName);
 }
