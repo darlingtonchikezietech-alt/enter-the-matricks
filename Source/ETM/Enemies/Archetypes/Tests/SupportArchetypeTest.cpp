@@ -13,6 +13,7 @@
 #include "Enemies/Archetypes/NeedleDrone.h"
 #include "Enemies/Base/EnemyPoolSubsystem.h"
 #include "Objectives/MissionObjective.h"
+#include "Weapons/CannonComponent.h"
 #include "Objectives/MissionTypes.h"
 #include "Combat/IntegrityComponent.h"
 #include "Combat/DefenseComponent.h"
@@ -246,6 +247,27 @@ bool FETMCradleTest::RunTest(const FString&)
 	TestTrue(TEXT("Warns over the objective"), RunUntil(Second, [Second] { return Second->GetState() == EEnemyState::Attacking; }, 20.f));
 	Run(Second, 2.1f);
 	TestEqual(TEXT("Objective takes 40"), W.Objective->Integrity->GetCurrent(), 460.f);
+
+	// T-0029: a level hangs it ahead of the player. The pod flies in during the last part of the warning, stops
+	// short of the player's face, and can be shot in the air.
+	ACradleBomber* Third = W.Spawn<ACradleBomber>(FVector(2000.f, 500.f, 400.f));
+	Third->SetTarget(W.RigActor);
+	const FVector Hang = W.RigActor->GetActorLocation() + FVector(1200.f, 300.f, 400.f);
+	Third->SetHoverLocation(Hang);
+	const float Before = W.Rig->GetCurrent();
+	Run(Third, 0.7f);
+	W.Shoot(Third, Third->Pod, BodyShot);
+	TestTrue(TEXT("On the way in a shot at the pod is only a hit on the carrier"), Third->IsThreat() && Third->GetHealth() == 120.f && !Third->Pod->ComponentHasTag(ETMTags::WeakPoint));
+	TestTrue(TEXT("Hangs where it was told"), RunUntil(Third, [Third] { return Third->GetState() == EEnemyState::Attacking; }, 20.f) && Third->GetActorLocation().Equals(Hang, 25.f));
+	Run(Third, 1.2f);
+	TestTrue(TEXT("Pod still in the cradle"), FVector::Dist(Third->Pod->GetComponentLocation(), Hang) < 100.f);
+	TestTrue(TEXT("Open once it warns"), Third->Pod->ComponentHasTag(ETMTags::WeakPoint));
+	Run(Third, 0.7f);
+	const float Reach = FVector::Dist(Third->Pod->GetComponentLocation(), W.RigActor->GetActorLocation());
+	TestTrue(FString::Printf(TEXT("Pod close, not in the face (%.0f cm)"), Reach), Reach < 600.f && Reach > 240.f);
+	W.Shoot(Third, Third->Pod, WeakShot);
+	Run(Third, 1.f);
+	TestTrue(TEXT("Shot in the air: no damage"), W.Rig->GetCurrent() == Before && !Third->IsThreat());
 	return true;
 }
 
@@ -321,6 +343,40 @@ bool FETMSupportPoolTest::RunTest(const FString&)
 	TestTrue(TEXT("Same bomber reused"), Pool->Acquire(ACradleBomber::StaticClass(), FTransform(FVector(2000.f, 0.f, 400.f))) == Bomber);
 	TestTrue(TEXT("Reused bomber carries a pod again"), Bomber->HasPod());
 	TestEqual(TEXT("Reuse created nothing"), Pool->GetTotalCreated(), Created);
+	return true;
+}
+
+// Missiles, the lock and the autopilot all use the aim point: a straight shot at it must strike the enemy (T-0029).
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FETMAimPointTest, "ETM.Enemies.Archetypes.AimPointIsSolid", ETMSupportTestFlags)
+bool FETMAimPointTest::RunTest(const FString&)
+{
+	FTestWorld W;
+	const auto Solid = [&](const AEnemyBase* Enemy, const TCHAR* What)
+	{
+		const FVector From(-1500.f, 3000.f, 200.f); // clear of the objective
+		FHitResult Hit;
+		const FVector Aim = Enemy->GetAimPoint();
+		W.World->LineTraceSingleByChannel(Hit, From, From + (Aim - From) * 1.2f, ECC_Visibility);
+		TestTrue(FString::Printf(TEXT("%s: a shot at %s strikes it"), What, *Aim.ToCompactString()), Hit.GetActor() == Enemy);
+	};
+	const FVector At(500.f, 3000.f, 100.f);
+	const auto Check = [&](AEnemyBase* Enemy, const TCHAR* What) { Enemy->SetActorRotation(FRotator(0.f, 180.f, 0.f)); Solid(Enemy, What); Enemy->Deactivate(); };
+	Check(W.Spawn<AShardling>(At), TEXT("Shardling"));
+	Check(W.Spawn<ANeedleDrone>(At), TEXT("Needle Drone"));
+	Check(W.Spawn<ASiphon>(At), TEXT("Siphon"));
+	Check(W.Spawn<ALanceWalker>(At), TEXT("Lance Walker"));
+	Check(W.Spawn<ACradleBomber>(At), TEXT("Cradle Bomber"));
+
+	for (const bool bLeft : { true, false })
+	{
+		ABulwark* Bulwark = W.Spawn<ABulwark>(At);
+		Bulwark->SetActorRotation(FRotator(0.f, 180.f, 0.f));
+		Solid(Bulwark, TEXT("Bulwark, shield up"));
+		W.Shoot(Bulwark, bLeft ? Bulwark->LeftNode : Bulwark->RightNode, WeakShot);
+		TestTrue(TEXT("Shield down"), Bulwark->Body->GetCollisionEnabled() == ECollisionEnabled::QueryOnly);
+		Solid(Bulwark, TEXT("Bulwark, one node gone"));
+		Bulwark->Deactivate();
+	}
 	return true;
 }
 

@@ -55,6 +55,8 @@ struct FEncounterPhase
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase", meta = (ClampMin = "0")) int32 MaxConcurrentAttacks = 2;
 	/** Rig repair applied when the phase starts, before its checkpoint (P-05: 60 at each level's midpoint). Never on a retry. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase", meta = (ClampMin = "0")) float RigRepairOnStart = 0.f;
+	/** The rig starts the phase with at least this fraction of its maximum. Never on a retry, which has its own preset (P-04). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase", meta = (ClampMin = "0", ClampMax = "1")) float RigFloorOnStart = 0.f;
 	/** Record a mission checkpoint when the phase starts (midpoint, boss start). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase") bool bCheckpointOnStart = false;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Phase") FName CheckpointName;

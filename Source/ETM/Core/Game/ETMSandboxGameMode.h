@@ -39,6 +39,7 @@ class AEncounterDirector;
 class AETMMenuPanel;
 class ABossBase;
 class ALevel1Breach;
+class ALevel2Signal;
 class AMissionObjective;
 class UETMCampaignFlow;
 
@@ -77,6 +78,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") ABossBase* GetBoss() const { return Boss; }
 	/** Level 1's weapons check and railway power, when that schedule is playing. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") ALevel1Breach* GetLevel1() const { return Level1; }
+	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") ALevel2Signal* GetLevel2() const { return Level2; }
 	/** The menu or results panel on show, if any. */
 	UFUNCTION(BlueprintPure, Category = "ETM|Sandbox") AETMMenuPanel* GetPanel() const { return Panel; }
 	/** Light intensity after the fade is applied. */
@@ -84,7 +86,7 @@ public:
 	/** Everything the range spawned, for tests and for cleaning up. */
 	const TArray<TObjectPtr<AActor>>& GetSandboxActors() const { return SandboxActors; }
 
-	/** The schedule for a campaign level: Level 1's storyboard (ETMLevel1), or Level 2's short stand-in with its boss. */
+	/** The schedule for a campaign level: the bible's storyboards (ETMLevel1, ETMLevel2). */
 	static TArray<FEncounterPhase> MakeLevelPhases(int32 LevelIndex);
 
 	/** Map names (without path) that get the range automatically. */
@@ -128,6 +130,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<AMissionObjective> Objective;
 	UPROPERTY(Transient) TObjectPtr<ABossBase> Boss;
 	UPROPERTY(Transient) TObjectPtr<ALevel1Breach> Level1;
+	UPROPERTY(Transient) TObjectPtr<ALevel2Signal> Level2;
 	UPROPERTY(Transient) TObjectPtr<ADirectionalLight> Sun;
 	UPROPERTY(Transient) TObjectPtr<AETMMenuPanel> Panel;
 	UPROPERTY(Transient) TArray<TObjectPtr<AActor>> SandboxActors;

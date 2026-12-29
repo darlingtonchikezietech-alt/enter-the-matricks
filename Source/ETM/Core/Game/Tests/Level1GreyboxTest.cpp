@@ -12,6 +12,7 @@
 #include "Core/Game/ETMSandboxGameMode.h"
 #include "Enemies/Archetypes/Shardling.h"
 #include "Encounters/EncounterDirector.h"
+#include "Encounters/Level2Signal.h"
 #include "Objectives/MissionObjective.h"
 #include "Objectives/MissionStateSubsystem.h"
 #include "Player/XRSeatedRigPawn.h"
@@ -245,6 +246,13 @@ bool FETMLevel2LayoutTest::RunTest(const FString&)
 		}
 	}
 
+	// Nothing hides a bomber where the level hangs it (T-0029).
+	for (int32 i = 0; i < ETMLevel2::HoverCount; ++i)
+	{
+		const FString Hidden = Layout.FirstBlocker(Layout.Rig.TransformPosition(ETMLevel2::BomberHover(i)));
+		TestTrue(FString::Printf(TEXT("Bomber %d visible from the seat (blocked by '%s')"), i, *Hidden), Hidden.IsEmpty());
+	}
+
 	// The campaign plays this map as Level 2.
 	TestEqual(TEXT("Level 2 is the greybox map"), GetDefault<UETMCampaignFlow>()->LevelMaps[1], FString(TEXT("/Game/ETM/Maps/L2_Junction")));
 	return true;
@@ -408,7 +416,7 @@ bool FETMLevel2BossTest::RunTest(const FString&)
 	const int32 BossPhase = Director->Phases.IndexOfByPredicate([](const FEncounterPhase& P) { return P.bBossPhase; });
 	int32 Adds = 0;
 	for (const FEncounterSpawnGroup& G : Director->Phases[BossPhase].Groups) Adds += G.Count;
-	TestEqual(TEXT("Up to 12 reinforcements"), Adds, 12);
+	TestEqual(TEXT("Four drones and up to 12 reinforcements"), Adds, 16);
 	for (float T = 0.f; T < 400.f && Director->GetPhaseIndex() < BossPhase; T += Frame72)
 	{
 		Wrapper.TickTestWorld(Frame72);

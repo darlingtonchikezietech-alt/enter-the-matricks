@@ -6,9 +6,9 @@
 #include "Core/Flow/ETMMenuPanel.h"
 #include "Encounters/EncounterDirector.h"
 #include "Encounters/Level1Breach.h"
+#include "Encounters/Level2Signal.h"
 #include "Enemies/Archetypes/NeedleDrone.h"
 #include "Enemies/Archetypes/Shardling.h"
-#include "Enemies/Archetypes/Siphon.h"
 #include "Input/RigPlayerController.h"
 #include "Objectives/MissionObjective.h"
 #include "Objectives/MissionStateSubsystem.h"
@@ -348,6 +348,11 @@ void AETMSandboxGameMode::StartEncounter(const TArray<FEncounterPhase>& Phases)
 		Level1 = GetWorld()->SpawnActor<ALevel1Breach>(RigMount.GetLocation(), RigMount.Rotator());
 		if (Level1) Level1->Setup(Director, Cast<AXRSeatedRigPawn>(FindRigPawn()));
 	}
+	if (Phases.ContainsByPredicate([](const FEncounterPhase& P) { return P.Name == ETMLevel2::ExitPhase; }))
+	{
+		Level2 = GetWorld()->SpawnActor<ALevel2Signal>(RigMount.GetLocation(), RigMount.Rotator());
+		if (Level2) Level2->Setup(Director, Cast<AXRSeatedRigPawn>(FindRigPawn()), Boss);
+	}
 	if (!Director->StartEncounter(EncounterSeed))
 	{
 		UE_LOG(LogETM, Error, TEXT("Sandbox encounter did not start."));
@@ -384,47 +389,7 @@ void AETMSandboxGameMode::PlaceBoss()
 
 TArray<FEncounterPhase> AETMSandboxGameMode::MakeLevelPhases(int32 LevelIndex)
 {
-	// Level 1 has its full schedule (T-0026). Level 2 plays two stand-in waves until T-0029, then its boss (T-0028).
-	// Entrances: 0 left duct/trench, 1 centre, 2 right conveyor/balcony. Drones come from the left as well as the
-	// right (owner headset test, T-0056), and nobody waits in a cleared room (owner headset test, T-0026).
-	if (LevelIndex == 0) return ETMLevel1::MakeSchedule();
-	TArray<FEncounterPhase> Phases = {
-		Phase(TEXT("Signal: trench"), 25.f, 6, {
-			Group(AShardling::StaticClass(), 7, 0, 1.5f, 1.f),
-			Group(ASiphon::StaticClass(), 2, 1, 2.5f, 2.f) }, true),
-		Phase(TEXT("Signal: balcony"), 30.f, 7, {
-			Group(ANeedleDrone::StaticClass(), 5, 2, 1.8f, 1.f),
-			Group(ANeedleDrone::StaticClass(), 4, 0, 2.2f, 2.f),
-			Group(AShardling::StaticClass(), 6, 1, 1.8f, 2.f) }, false),
-	};
-	Phases[1].StartLine = TEXT("M_L2_Wave2");
-
-	// The Conductor: drones while the player learns the node pairs, then small groups for the junction. 12 in all,
-	// at most 4 at a time and one attack at a time besides the boss's own (bible section 10). They stop when it falls.
-	FEncounterPhase Fight = Phase(*GetDefault<AConductor>()->BossPhaseName.ToString(), 150.f, 4, {
-		Group(ANeedleDrone::StaticClass(), 2, 2, 1.5f, 8.f),
-		Group(ANeedleDrone::StaticClass(), 2, 0, 1.5f, 20.f),
-		Group(AShardling::StaticClass(), 2, 0, 1.5f, 32.f),
-		Group(ASiphon::StaticClass(), 1, 1, 1.5f, 44.f),
-		Group(AShardling::StaticClass(), 2, 1, 1.5f, 56.f),
-		Group(ASiphon::StaticClass(), 1, 0, 1.5f, 70.f),
-		Group(AShardling::StaticClass(), 2, 0, 1.5f, 84.f) }, true);
-	Fight.bBossPhase = true;
-	Fight.bBossCheckpoint = true;
-	Fight.CheckpointName = TEXT("Boss");
-	Fight.bCompleteWhenCleared = false;
-	Fight.MaxConcurrentAttacks = 1;
-	Fight.StartLine = TEXT("M_L2_Boss");
-	Phases.Add(Fight);
-	for (FEncounterPhase& P : Phases)
-	{
-		P.bNoMinimumTime = true;
-		if (!P.bBossPhase) P.MaxQuietSeconds = 1.f;
-	}
-
-	// Nothing left to fight: time to see it fall before the ending.
-	Phases.Add(Phase(TEXT("Signal: exit"), 12.f, 0, {}, false));
-	return Phases;
+	return LevelIndex == 0 ? ETMLevel1::MakeSchedule() : ETMLevel2::MakeSchedule();
 }
 
 // ---------------------------------------------------------------------------------------------
