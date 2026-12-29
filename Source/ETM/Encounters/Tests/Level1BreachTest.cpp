@@ -9,6 +9,7 @@
 #include "Combat/IntegrityComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/Flow/CampaignFlow.h"
+#include "Core/Flow/ETMMenuPanel.h"
 #include "Core/Game/ETMSandboxGameMode.h"
 #include "Dialogue/DialogueModel.h"
 #include "Encounters/EncounterDirector.h"
@@ -164,7 +165,9 @@ bool FETMBreachPlayTest::RunTest(const FString&)
 
 	// A failure in the first wave does not ask for the check again.
 	Rig->RigIntegrity->ApplyIntegrityDamage(10000.f);
-	Step(Mode->AutoRetrySeconds + 1.f);
+	Step(Mode->FailurePanelSeconds + 1.f);
+	TestTrue(TEXT("RETRY"), Mode->GetPanel() && Mode->GetPanel()->Press(TEXT("Retry")));
+	Step(0.1f);
 	TestTrue(TEXT("Retry starts at the first wave"), Director->GetPhaseIndex() == 1 && Director->GetState() == EEncounterState::Running);
 
 	// Clear the waves as they come; the midpoint repairs the rig.

@@ -32,6 +32,13 @@ class ETM_API UETMCampaignFlow : public UObject
 public:
 	// --- Player choices (menu buttons). Each returns false when it does not apply to the current stage. ---
 	UFUNCTION(BlueprintCallable, Category = "ETM|Flow") bool StartCampaign();
+	/** From the title: back to the last saved checkpoint, in whichever level it is (T-0083). */
+	UFUNCTION(BlueprintCallable, Category = "ETM|Flow") bool ResumeCampaign();
+	UFUNCTION(BlueprintPure, Category = "ETM|Flow") bool CanResumeCampaign() const { return GetSavedLevel() != INDEX_NONE; }
+	/** The campaign level the saved checkpoint is in, or INDEX_NONE without one. */
+	UFUNCTION(BlueprintPure, Category = "ETM|Flow") int32 GetSavedLevel() const;
+	/** The checkpoint the level being built must start from, if the campaign is being continued. */
+	const FMissionCheckpoint* GetResumePoint() const { return Resume.IsSet() && Resume->Checkpoint.PhaseIndex > 0 ? &Resume->Checkpoint : nullptr; }
 	UFUNCTION(BlueprintCallable, Category = "ETM|Flow") bool StartPractice();
 	/** From the Level 1 results: relocate to Level 2. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Flow") bool Continue();
@@ -95,6 +102,7 @@ private:
 	void BeginTransition(EETMFlowStage Target, int32 TargetLevel);
 	FString MapFor(EETMFlowStage Target, int32 TargetLevel) const;
 	void StopTracking();
+	void DescribeRunTo(UETMSaveStore* To);
 
 	UFUNCTION() void HandleShot(const FCannonShot& Shot);
 	UFUNCTION() void HandleBraceAbsorbed(float Absorbed, float Passed);
@@ -119,4 +127,6 @@ private:
 	UPROPERTY(Transient) TWeakObjectPtr<UMissionStateSubsystem> RunMission;
 	double RunStartTime = 0.0;
 	bool bTracking = false;
+	/** Set from ResumeCampaign until its level begins. */
+	TOptional<FETMSavedCheckpoint> Resume;
 };

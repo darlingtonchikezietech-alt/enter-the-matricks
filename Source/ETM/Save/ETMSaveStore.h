@@ -42,7 +42,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ETM|Save") const FETMSavedCheckpoint& GetSavedCheckpoint() const { return SavedCheckpoint; }
 	/** Restores the saved checkpoint into a running mission. Returns false if there is none. */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Save") bool ResumeInto(UMissionStateSubsystem* Mission) const;
-	/** Forget the checkpoint (level completed, or "new game"). */
+	/** Adds what the campaign knows (the run so far, levels finished) to each checkpoint saved. Set by the campaign flow. */
+	TFunction<void(FETMSavedCheckpoint&)> DescribeRun;
+	/** Forget the checkpoint (campaign completed). */
 	UFUNCTION(BlueprintCallable, Category = "ETM|Save") bool ClearCheckpoint();
 
 	// ---- Results ----

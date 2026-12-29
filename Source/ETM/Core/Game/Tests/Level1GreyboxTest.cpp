@@ -9,6 +9,7 @@
 #include "Bosses/Gatebreaker/Gatebreaker.h"
 #include "Combat/IntegrityComponent.h"
 #include "Core/Flow/CampaignFlow.h"
+#include "Core/Flow/ETMMenuPanel.h"
 #include "Core/Game/ETMSandboxGameMode.h"
 #include "Enemies/Archetypes/Shardling.h"
 #include "Encounters/EncounterDirector.h"
@@ -360,7 +361,9 @@ bool FETMLevel1BossTest::RunTest(const FString&)
 
 	// Failing here retries the boss, not the waves.
 	Rig->RigIntegrity->ApplyIntegrityDamage(10000.f);
-	for (float T = 0.f; T < Mode->AutoRetrySeconds + 1.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	for (float T = 0.f; T < Mode->FailurePanelSeconds + 1.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestTrue(TEXT("RETRY"), Mode->GetPanel() && Mode->GetPanel()->Press(TEXT("Retry")));
+	for (int32 i = 0; i < 3; ++i) Wrapper.TickTestWorld(Frame72);
 	TestEqual(TEXT("Retry starts at the boss"), Director->GetPhaseIndex(), BossPhase);
 	TestTrue(TEXT("The boss is back"), Boss->IsActive() && Director->GetState() == EEncounterState::Running);
 
@@ -425,7 +428,9 @@ bool FETMLevel2BossTest::RunTest(const FString&)
 	TestTrue(TEXT("The waves lead to the boss"), Director->GetPhaseIndex() == BossPhase && Boss->IsActive());
 
 	Rig->RigIntegrity->ApplyIntegrityDamage(10000.f);
-	for (float T = 0.f; T < Mode->AutoRetrySeconds + 1.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	for (float T = 0.f; T < Mode->FailurePanelSeconds + 1.f; T += Frame72) Wrapper.TickTestWorld(Frame72);
+	TestTrue(TEXT("RETRY"), Mode->GetPanel() && Mode->GetPanel()->Press(TEXT("Retry")));
+	for (int32 i = 0; i < 3; ++i) Wrapper.TickTestWorld(Frame72);
 	TestTrue(TEXT("Retry starts at the boss"), Director->GetPhaseIndex() == BossPhase && Boss->IsActive() && Director->GetState() == EEncounterState::Running);
 	for (float T = 0.f; T < 5.f && !Boss->HasOpenTarget(); T += Frame72) Wrapper.TickTestWorld(Frame72);
 	TestTrue(TEXT("Hanging over the centre entrance"), Boss->GetActorLocation().Equals(FVector(2400.f, 0.f, 650.f), 1.f));

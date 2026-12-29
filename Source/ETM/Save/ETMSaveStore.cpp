@@ -299,6 +299,7 @@ bool UETMSaveStore::SaveCheckpoint(const FMissionCheckpoint& Checkpoint, const F
 	SavedCheckpoint.Checkpoint = Checkpoint;
 	SavedCheckpoint.Difficulty = Settings.Difficulty;
 	SavedCheckpoint.SavedAt = FDateTime::UtcNow();
+	if (DescribeRun) DescribeRun(SavedCheckpoint);
 	bHasCheckpoint = true;
 
 	UETMProgressSaveGame* Save = NewObject<UETMProgressSaveGame>();

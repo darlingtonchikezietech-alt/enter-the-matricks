@@ -176,7 +176,9 @@ void UETMInterruptionSubsystem::UpdatePausePanel()
 		else if (bConfirmingMainMenu)
 		{
 			Title = TEXT("GO TO MAIN MENU?");
-			Body = TEXT("Your progress in this level will be lost\nRight stick click    Yes, main menu\nTrigger    No, go back");
+			const bool bSaved = Flow && Flow->GetStage() == EETMFlowStage::Level && Flow->GetSavedLevel() == Flow->GetLevelIndex();
+			Body = bSaved ? TEXT("CONTINUE there brings you back to your last checkpoint") : TEXT("Your progress in this level will be lost");
+			Body += TEXT("\nRight stick click    Yes, main menu\nTrigger    No, go back");
 		}
 		else if (bSettingsOpen)
 		{
