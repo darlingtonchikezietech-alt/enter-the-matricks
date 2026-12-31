@@ -1,10 +1,13 @@
 #include "Core/Flow/CampaignFlow.h"
+#include "Bosses/Base/BossBase.h"
 #include "Combat/DefenseComponent.h"
+#include "Encounters/EncounterDirector.h"
 #include "Objectives/MissionStateSubsystem.h"
 #include "Player/XRSeatedRigPawn.h"
 #include "Save/ETMSaveStore.h"
 #include "ETM.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Misc/PackageName.h"
 
 // ---------------------------------------------------------------------------------------------
@@ -173,6 +176,11 @@ void UETMCampaignFlow::BeginLevel(UWorld* World, AXRSeatedRigPawn* Rig)
 		if (Rig->RightCannon) Rig->RightCannon->OnFired.AddUniqueDynamic(this, &UETMCampaignFlow::HandleShot);
 		if (Rig->Defense) Rig->Defense->OnBraceAbsorbedDamage.AddUniqueDynamic(this, &UETMCampaignFlow::HandleBraceAbsorbed);
 	}
+	if (World)
+	{
+		for (TActorIterator<AEncounterDirector> It(World); It; ++It) It->OnEnemySpawned.AddUniqueDynamic(this, &UETMCampaignFlow::HandleEnemySpawned);
+		for (TActorIterator<ABossBase> It(World); It; ++It) HandleEnemySpawned(*It, 0, 0); // placed before the level starts
+	}
 	if (UMissionStateSubsystem* Mission = World ? World->GetSubsystem<UMissionStateSubsystem>() : nullptr)
 	{
 		Mission->OnRetryStarted.AddUniqueDynamic(this, &UETMCampaignFlow::HandleRetry);
@@ -263,6 +271,7 @@ void UETMCampaignFlow::StopTracking()
 
 void UETMCampaignFlow::HandleShot(const FCannonShot& Shot)
 {
+	if (RunMission.IsValid() && RunMission->GetState() == EMissionState::Failed) return; // aimed at the failure panel's buttons
 	++Run.ShotsFired;
 	if (Shot.bHit && Shot.Damage > 0.f) ++Run.ShotsHit;
 	if (Shot.bHit && Shot.bWeakPoint && Shot.Damage > 0.f) ++Run.WeakPointHits;
@@ -270,8 +279,18 @@ void UETMCampaignFlow::HandleShot(const FCannonShot& Shot)
 
 void UETMCampaignFlow::HandleBraceAbsorbed(float Absorbed, float Passed)
 {
-	// P-30 also counts damage from attacks interrupted before they resolved; no event carries that yet.
 	Run.DamagePrevented += FMath::Max(0.f, Absorbed);
+}
+
+void UETMCampaignFlow::HandleEnemySpawned(AEnemyBase* Enemy, int32 PhaseIndex, int32 GroupIndex)
+{
+	if (Enemy && Enemy->bInterruptsScore) Enemy->OnAttackInterrupted.AddUniqueDynamic(this, &UETMCampaignFlow::HandleAttackInterrupted);
+}
+
+void UETMCampaignFlow::HandleAttackInterrupted(AEnemyBase* Enemy, float PreventedDamage)
+{
+	// P-30: the damage of an attack stopped before it landed. Enemies stay bound in the pool, so check the run.
+	if (bTracking) Run.DamagePrevented += FMath::Max(0.f, PreventedDamage);
 }
 
 EETMDifficulty UETMCampaignFlow::GetDifficulty() const

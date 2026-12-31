@@ -91,6 +91,22 @@ namespace
 			Step(0.05f);
 			return bPressed;
 		}
+		/** Aims a cannon at a button and fires it, as the player does. */
+		bool Shoot(const TCHAR* Id)
+		{
+			Step(1.f);
+			UBoxComponent* Box = Mode->GetPanel() ? Mode->GetPanel()->GetButtonBox(Id) : nullptr;
+			if (!Box) return false;
+			UCannonComponent* Cannon = Rig->RightCannon;
+			Rig->SetAimOverride(false, Box->GetComponentLocation() - Cannon->GetComponentLocation());
+			Step(1.f);
+			const int32 Before = Cannon->GetShotsFired();
+			Cannon->SetTriggerHeld(true);
+			Step(0.05f);
+			Cannon->SetTriggerHeld(false);
+			Rig->SetAimOverride(false, FVector::ZeroVector);
+			return Cannon->GetShotsFired() > Before;
+		}
 		void PlayTo(int32 Phase)
 		{
 			if (Mode->GetLevel1() && Director->GetPhaseIndex() == 0) Director->CompletePhase(); // the weapons check; a wave ends by being cleared
@@ -137,7 +153,8 @@ bool FETMContinueTest::RunTest(const FString&)
 		TestTrue(TEXT("Says where a retry starts"), W.Mode->GetPanel()->GetBodyString().Contains(TEXT("the boss")));
 		TestEqual(TEXT("RETRY and MAIN MENU"), W.Mode->GetPanel()->GetButtonIds(), TArray<FName>{ TEXT("Retry"), TEXT("Title") });
 		TestFalse(TEXT("Nothing stands in front of it"), W.Mode->GetBoss()->IsActive());
-		TestTrue(TEXT("RETRY"), W.Press(TEXT("Retry")));
+		TestTrue(TEXT("Shooting RETRY, with the rig destroyed"), W.Shoot(TEXT("Retry")));
+		W.Step(0.1f);
 		TestEqual(TEXT("Playing again"), W.Mission->GetState(), EMissionState::Running);
 		TestTrue(TEXT("At the boss"), W.Director->GetPhaseIndex() == W.BossPhase() && W.Mode->GetBoss()->IsActive());
 		TestNull(TEXT("The panel is gone"), W.Mode->GetPanel());
@@ -178,7 +195,8 @@ bool FETMContinueTest::RunTest(const FString&)
 		W.Mode->GetSandboxObjective()->Integrity->ApplyIntegrityDamage(10000.f);
 		W.Step(W.Mode->FailurePanelSeconds + 0.1f);
 		TestTrue(TEXT("The other way to lose"), W.Mode->GetPanel() && W.Mode->GetPanel()->GetTitleString() == TEXT("EVACUATION LINE LOST"));
-		TestTrue(TEXT("MAIN MENU"), W.Press(TEXT("Title")));
+		TestTrue(TEXT("Shooting MAIN MENU"), W.Shoot(TEXT("Title")));
+		W.Step(0.1f);
 		S.Fade();
 		TestEqual(TEXT("On the title"), S.Flow->GetStage(), EETMFlowStage::Title);
 		TestTrue(TEXT("Can still continue"), S.Flow->CanResumeCampaign());

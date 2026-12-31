@@ -8,6 +8,8 @@
 
 #include "UObject/StrongObjectPtr.h"
 #include "Core/Flow/CampaignFlow.h"
+#include "Enemies/Archetypes/LanceWalker.h"
+#include "Enemies/Archetypes/Shardling.h"
 #include "Core/Flow/ETMMenuPanel.h"
 #include "Core/Game/ETMSandboxGameMode.h"
 #include "Combat/DefenseComponent.h"
@@ -163,7 +165,30 @@ bool FETMFlowTrackingTest::RunTest(const FString&)
 	UETMCampaignFlow* Flow = MakeFlow(Loads);
 	Flow->StartCampaign();
 	RunFlow(Flow, 2.f * Flow->FadeSeconds + 0.1f);
+	AEncounterDirector* Director = World->SpawnActor<AEncounterDirector>();
 	Flow->BeginLevel(World, Rig);
+
+	// P-30: a lance stopped while charging is damage prevented. A lance that lands is not, nor is a Shardling's bite.
+	ALanceWalker* Lance = World->SpawnActor<ALanceWalker>(FVector(3000.f, 0.f, 0.f), FRotator::ZeroRotator);
+	AShardling* Shardling = World->SpawnActor<AShardling>(FVector(3000.f, 500.f, 0.f), FRotator::ZeroRotator);
+	for (AEnemyBase* Enemy : { static_cast<AEnemyBase*>(Lance), static_cast<AEnemyBase*>(Shardling) })
+	{
+		Enemy->Activate(Enemy->GetActorTransform());
+		Enemy->AdvanceState(Enemy->SpawnDuration + 0.01f);
+		Director->OnEnemySpawned.Broadcast(Enemy, 0, 0);
+		Enemy->bUsesAttackToken = false;
+	}
+	TestTrue(TEXT("The lance charges"), Lance->BeginAttack(Rig, 40.f, 1.f));
+	Lance->Interrupt();
+	TestEqual(TEXT("Interrupted lance counts"), Flow->GetCurrentRun().DamagePrevented, 40.f);
+	Lance->AdvanceState(Lance->StaggerDuration + 0.01f);
+	TestTrue(TEXT("It charges again"), Lance->BeginAttack(nullptr, 40.f, 0.5f));
+	Lance->AdvanceState(0.6f);
+	TestTrue(TEXT("The Shardling winds up"), Shardling->BeginAttack(Rig, 10.f, 1.f));
+	Shardling->Kill();
+	TestEqual(TEXT("Nothing else does"), Flow->GetCurrentRun().DamagePrevented, 40.f);
+	Lance->Destroy();
+	Shardling->Destroy();
 
 	// Three shots: a miss, a hit, a weak-point hit. A blocked shot counts as fired, not hit.
 	FCannonShot Miss;
@@ -187,7 +212,7 @@ bool FETMFlowTrackingTest::RunTest(const FString&)
 	TestEqual(TEXT("Shots fired"), R.ShotsFired, 5);
 	TestEqual(TEXT("Shots hit"), R.ShotsHit, 3);
 	TestEqual(TEXT("Weak-point hits"), R.WeakPointHits, 1);
-	TestEqual(TEXT("Damage prevented = brace absorbed"), R.DamagePrevented, 30.f);
+	TestEqual(TEXT("Damage prevented = interrupted 40 + brace absorbed 30"), R.DamagePrevented, 70.f);
 	TestEqual(TEXT("Retries"), R.Retries, 1);
 	TestTrue(FString::Printf(TEXT("Duration from world time (%.2f s)"), R.DurationSeconds), FMath::IsNearlyEqual(R.DurationSeconds, 3.f, 0.1f));
 	TestEqual(TEXT("Score from the result"), R.Score, ETMFlow::ComputeScore(R));

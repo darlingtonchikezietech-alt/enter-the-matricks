@@ -11,6 +11,7 @@ const FName ALanceWalker::ChamberPart(TEXT("LanceChamber"));
 ALanceWalker::ALanceWalker()
 {
 	MaxHealth = 320.f;
+	bInterruptsScore = true;
 	SpawnDuration = 0.6f;
 	StaggerDuration = 1.2f; // the unmistakable mechanical failure of an interrupted lance (bible section 7)
 	DeathDuration = 0.8f;

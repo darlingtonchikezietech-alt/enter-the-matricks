@@ -10,6 +10,7 @@ ABossBase::ABossBase()
 {
 	MaxHealth = 100000.f;       // unused: the hull is immune and a boss dies when its core breaks
 	bExplodeOnDeath = false;    // a boss has its own death sequence
+	bInterruptsScore = true;
 	StaggerDamageThreshold = 0.f;
 	bUsesAttackToken = false;   // the boss always gets its attack; its phase limits the adds to 1 token
 	MarkPooled();               // parked after death, not destroyed (see header)

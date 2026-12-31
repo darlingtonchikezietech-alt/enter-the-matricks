@@ -15,6 +15,7 @@ namespace
 ACradleBomber::ACradleBomber()
 {
 	MaxHealth = 160.f;
+	bInterruptsScore = true;
 	SpawnDuration = 0.6f;
 	StaggerDuration = 0.6f;
 	DeathDuration = 0.7f;

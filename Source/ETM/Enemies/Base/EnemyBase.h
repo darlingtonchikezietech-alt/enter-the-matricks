@@ -96,6 +96,9 @@ public:
 	/** Attacks need a token from UAttackTokenSubsystem (max 2 at once). Turn off only for harmless attacks. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Enemy") bool bUsesAttackToken = true;
 
+	/** Stopping this enemy's attack counts as damage prevented (P-30: the lance, furnace, bomber pods and sweep). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ETM|Enemy") bool bInterruptsScore = false;
+
 	// ---- Events ----
 
 	UPROPERTY(BlueprintAssignable, Category = "ETM|Enemy") FOnEnemyStateChanged OnStateChanged;

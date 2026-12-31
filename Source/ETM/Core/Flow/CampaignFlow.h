@@ -6,7 +6,7 @@
 // it when a world is ready and when a level is won. Map loads go through Loader, so tests can run the whole
 // loop without loading maps.
 //
-// It also tracks the run for results: shots, hits, weak-point hits, damage absorbed by the brace, retries
+// It also tracks the run for results: shots, hits, weak-point hits, damage prevented (brace and interrupted attacks), retries
 // and time (world time, so pauses do not count, bible section 8).
 #pragma once
 
@@ -18,6 +18,7 @@
 #include "Weapons/CannonComponent.h"
 #include "CampaignFlow.generated.h"
 
+class AEnemyBase;
 class AXRSeatedRigPawn;
 class UETMSaveStore;
 class UMissionStateSubsystem;
@@ -106,6 +107,8 @@ private:
 
 	UFUNCTION() void HandleShot(const FCannonShot& Shot);
 	UFUNCTION() void HandleBraceAbsorbed(float Absorbed, float Passed);
+	UFUNCTION() void HandleEnemySpawned(AEnemyBase* Enemy, int32 PhaseIndex, int32 GroupIndex);
+	UFUNCTION() void HandleAttackInterrupted(AEnemyBase* Enemy, float PreventedDamage);
 	/** Difficulty can change mid-level: the run then counts as the easiest one it was played on. */
 	UFUNCTION() void HandleSettingsChanged(const FETMSettings& Settings);
 	UFUNCTION() void HandleRetry(const FMissionCheckpoint& Checkpoint);
